@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Opening · Beyond Hire</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/beyond.css">
+</head>
+<body>
+<div class="shell">
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="crumbs"><a href="/">Openings</a> / <span id="crumb"></span></div>
+        <div style="display:flex;align-items:center;gap:10px"><h1 id="title">Loading…</h1><span id="status"></span></div>
+        <div class="muted small" id="sub" style="margin-top:4px"></div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select id="statusSel" data-hr style="width:auto" autocomplete="off"><option>Open</option><option>On hold</option><option>Closed</option></select>
+        <button class="btn danger" id="delBtn" data-hr>Delete</button>
+        <a class="btn primary" id="rankBtn" data-hr>✦ Resume Ranker</a>
+      </div>
+    </div>
+    <div class="tabs" id="tabs">
+      <button class="tab on" data-tab="dash">Dashboard</button>
+      <button class="tab" data-tab="jd">Job Description</button>
+      <button class="tab" data-tab="cands">Candidates <span id="candCount" class="muted"></span></button>
+    </div>
+
+    <div class="content">
+      <!-- Dashboard -->
+      <section id="tab-dash">
+        <div id="hero"></div>
+        <div class="section-h"><span class="eyebrow">Shortlist & activity</span></div>
+        <div class="two" style="margin-top:0">
+          <div class="card">
+            <div class="card-h"><h2>Top candidates</h2><button class="btn sm" data-goto="cands">View all</button></div>
+            <div id="top"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>Ranking runs</h2></div>
+            <div id="runs"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- JD -->
+      <section id="tab-jd" class="hidden">
+        <div class="two" style="margin-top:0">
+          <div class="card">
+            <div class="card-h"><h2>Job description</h2>
+              <div><button class="btn sm" id="editJd" data-hr>Edit</button></div></div>
+            <div class="card-b">
+              <div class="jd" id="jdView"></div>
+              <div id="jdEdit" class="hidden">
+                <textarea id="jdText" rows="22"></textarea>
+                <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+                  <button class="btn" id="cancelJd">Cancel</button><button class="btn primary" id="saveJd">Save</button></div>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>Role details</h2><button class="btn sm" id="editDetails" data-hr>Edit</button></div>
+            <div class="card-b" id="details"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Candidates -->
+      <section id="tab-cands" class="hidden">
+        <div class="toolbar">
+          <div class="search"><input id="cq" placeholder="Search candidates or skills"></div>
+          <select id="stageFilter" style="width:auto"><option value="">All stages</option></select>
+          <span style="flex:1"></span>
+          <a class="btn" id="exportBtn">⤓ Export Excel</a>
+        </div>
+        <div class="card" id="candTable"></div>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="/static/js/common.js"></script>
+<script src="/static/js/opening.js"></script>
+</body>
+</html>

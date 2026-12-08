@@ -1,0 +1,39 @@
+# Render Blueprint for Beyond Hire.
+# Render dashboard → New → Blueprint → pick this repo. You'll be asked for the secret values below.
+services:
+  - type: web
+    name: beyond-hire
+    runtime: python
+    plan: starter            # persistent disks need a paid plan; the free tier would wipe data on every restart
+    region: singapore        # closest Render region to India
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /healthz
+    autoDeploy: true
+    disk:
+      name: beyond-hire-data
+      mountPath: /var/data   # SQLite database + uploaded resumes live here and survive deploys
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.5"
+      - key: DATA_DIR
+        value: /var/data
+      - key: COOKIE_SECURE
+        value: "1"
+      # --- secrets: Render prompts for these when you create the Blueprint ---
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ADMIN_EMAIL        # first HR admin, created on first start if no users exist
+        sync: false
+      - key: ADMIN_PASSWORD     # use a strong password; change it after first sign-in
+        sync: false
+      - key: ADMIN_NAME
+        sync: false
+      # --- AI model settings ---
+      - key: GEMINI_MODEL
+        value: gemini-3.6-flash
+      - key: GEMINI_FALLBACK_MODELS
+        value: gemini-3.5-flash-lite,gemini-3.1-flash-lite
+      - key: EMBED_MODEL
+        value: gemini-embedding-001

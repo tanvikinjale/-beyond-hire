@@ -1,0 +1,10 @@
+# secrets: never commit
+.env
+
+# local data: database and uploaded resumes contain candidate personal data
+data/
+
+# python
+.venv/
+__pycache__/
+*.pyc

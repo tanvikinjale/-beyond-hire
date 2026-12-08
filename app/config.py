@@ -1,0 +1,46 @@
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+
+# On Render this points at the persistent disk (e.g. /var/data); locally ./data
+DATA_DIR = Path(os.getenv("DATA_DIR") or (ROOT / "data"))
+# Send cookies only over HTTPS when deployed (set COOKIE_SECURE=1 on Render)
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "0") == "1"
+RESUME_DIR = DATA_DIR / "resumes"
+DB_PATH = DATA_DIR / "beyond_hire.db"
+STATIC_DIR = ROOT / "static"
+
+for d in (DATA_DIR, RESUME_DIR):
+    d.mkdir(parents=True, exist_ok=True)
+
+
+def _f(name, default):
+    try:
+        return float(os.getenv(name, default))
+    except ValueError:
+        return float(default)
+
+
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash").strip()
+GEMINI_FALLBACK_MODELS = [
+    m.strip() for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(",") if m.strip()
+]
+EMBED_MODEL = os.getenv("EMBED_MODEL", "gemini-embedding-001").strip()
+
+W_LLM = _f("W_LLM", 0.60)
+W_EMBED = _f("W_EMBED", 0.25)
+W_ACADEMIC = _f("W_ACADEMIC", 0.15)
+LLM_CONCURRENCY = max(1, int(_f("LLM_CONCURRENCY", 2)))
+
+MAX_FILE_MB = 15
+RESUME_EXTS = {".pdf", ".docx", ".txt", ".md"}
+SHEET_EXTS = {".xlsx", ".csv"}
+
+
+def gemini_enabled() -> bool:
+    return bool(GEMINI_API_KEY)
