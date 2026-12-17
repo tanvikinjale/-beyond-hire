@@ -41,3 +41,17 @@ export function useDeleteOpening(id) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ALL, exact: true }),
   });
 }
+
+const reasonsKey = (id) => ["openings", id, "reasons"];
+
+/** Why HR decided against the AI for this opening: { reasons: [...], used: how many the AI sees }. HR only. */
+export const useReasons = (id, enabled) =>
+  useQuery({ queryKey: reasonsKey(id), queryFn: () => api(`/api/openings/${id}/reasons`), enabled });
+
+export function useDeleteReason(id) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (reasonId) => api(`/api/reasons/${reasonId}`, { method: "DELETE" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: reasonsKey(id) }),
+  });
+}

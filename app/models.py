@@ -247,6 +247,39 @@ class Email(Base):
     created_at: Mapped[Optional[str]]
 
 
+class Debrief(Base):
+    """The interviewers' comments, summed up. The newest is the one in use; older ones are kept. See app/agents/debrief.py."""
+    __tablename__ = "debriefs"
+    __table_args__ = (Index("ix_debriefs_cand", "candidate_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
+    points_for: Mapped[Any] = mapped_column(JSONB)  # [{"point", "comment_ids"}, ...], and the same for the next two
+    points_against: Mapped[Any] = mapped_column(JSONB)
+    disagreements: Mapped[Any] = mapped_column(JSONB)
+    suggestion: Mapped[Optional[str]]  # advance, more_info or reject. Empty without AI.
+    reason: Mapped[Optional[str]]
+    comment_ids: Mapped[Any] = mapped_column(JSONB)  # every comment that was read
+    engine: Mapped[str]  # the Gemini model that wrote it, or "template"
+    created_by: Mapped[Optional[str]]
+    created_at: Mapped[Optional[str]]
+
+
+class AgentMemory(Base):
+    """Why HR decided against the AI's view. The AI sees the newest ones in later reviews. See app/agents/memory.py."""
+    __tablename__ = "agent_memory"
+    __table_args__ = (Index("ix_memory_opening", "opening_id"), Index("ix_memory_cand", "candidate_id"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    opening_id: Mapped[int] = mapped_column(ForeignKey("openings.id", ondelete="CASCADE"))
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
+    ai_view: Mapped[str]  # "The resume scored 82 out of 100"
+    decision: Mapped[str]  # "HR rejected them"
+    reason: Mapped[str]  # without names and gender words, as the AI sees it
+    created_by: Mapped[Optional[str]]
+    created_at: Mapped[Optional[str]]
+
+
 class CacheEntry(Base):
     """Saved AI results, so the same resume is never paid for twice."""
     __tablename__ = "cache"

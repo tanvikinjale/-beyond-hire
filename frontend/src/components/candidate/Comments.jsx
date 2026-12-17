@@ -25,7 +25,7 @@ export default function Comments({ candidate }) {
       <CommentForm candidateId={candidate.id} />
       <ul className="mt-[18px] divide-y divide-line">
         {comments.map((m) => (
-          <li key={m.id} className="flex gap-3 py-3.5">
+          <li key={m.id} id={`comment-${m.id}`} className="flex scroll-mt-20 gap-3 py-3.5 target:rounded-[10px] target:bg-brand-soft target:outline-8 target:outline-brand-soft">
             <Avatar name={m.author} role={m.role} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">

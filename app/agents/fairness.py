@@ -110,7 +110,8 @@ def check(job, p, c):
         for model in [first, *(m for m in job.models if m != first)]:
             def ask(text):
                 return scoring.gemini_review(p["jd"], text, model, thinking=job.thinking,
-                                             timeout_s=20 if scoring.is_lite(model) else 45, before_call=job.count_ai_call)[0]
+                                             timeout_s=20 if scoring.is_lite(model) else 45, before_call=job.count_ai_call,
+                                             lessons=p.get("lessons") or ())[0]
             try:
                 # Another model may be stricter or milder, so then it has to score the normal resume as well
                 result = review if model == first else ask(resume), ask(blind), model

@@ -6,12 +6,16 @@ import { formatDate } from "../../lib/format.js";
 import Dialog from "../Dialog.jsx";
 import { useToast } from "../Toast.jsx";
 import { Button, control, DetailsList, EmptyState, ErrorBox, Field, Panel, Tag } from "../ui.jsx";
+import AiMemory from "./AiMemory.jsx";
 
 export default function JobDescriptionTab({ opening }) {
   return (
     <div className="grid items-start gap-3.5 min-[901px]:grid-cols-[1.6fr_1fr]">
       <Description opening={opening} />
-      <Details opening={opening} />
+      <div className="grid min-w-0 gap-3.5">
+        <Details opening={opening} />
+        <AiMemory openingId={opening.id} />
+      </div>
     </div>
   );
 }

@@ -11,7 +11,7 @@ export default function Dialog({ title, onClose, className = "w-[min(440px,calc(
   useEffect(() => {
     const el = ref.current;
     el.showModal();
-    el.querySelector("input")?.focus(); // otherwise the browser picks the close button
+    el.querySelector("input, select, textarea")?.focus(); // otherwise the browser picks the close button
     return () => el.close();
   }, []);
 
