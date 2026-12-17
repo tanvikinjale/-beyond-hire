@@ -8,3 +8,6 @@ export const STAGE_COLORS = {
   Rejected: "#f43f5e",
 };
 export const STAGES = Object.keys(STAGE_COLORS);
+
+// The normal path. Rejected can happen at any point, so it isn't a step.
+export const FLOW = STAGES.filter((stage) => stage !== "Rejected");

@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { useAuth } from "../hooks/useAuth.jsx";
+import { initials } from "../lib/format.js";
 import { useToast } from "./Toast.jsx";
 import { Logo, Pill } from "./ui.jsx";
-
-const initials = (name) => (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0].toUpperCase()).join("");
 
 export default function TopBar({ onToggleSidebar, onChangePassword }) {
   return (

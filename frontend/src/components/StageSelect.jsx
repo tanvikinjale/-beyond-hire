@@ -1,4 +1,4 @@
-import { useMoveCandidate } from "../hooks/useOpenings.js";
+import { useMoveCandidate } from "../hooks/useCandidate.js";
 import { STAGES } from "../lib/stages.js";
 import { useToast } from "./Toast.jsx";
 import { Select } from "./ui.jsx";
@@ -9,7 +9,7 @@ export default function StageSelect({ candidate }) {
   const move = useMoveCandidate(candidate);
 
   function change(event) {
-    move.mutate(event.target.value, {
+    move.mutate({ stage: event.target.value }, {
       onSuccess: (updated) => toast(`${updated.name} moved to ${updated.stage}`),
       onError: (e) => toast(e.message, true),
     });
@@ -18,7 +18,7 @@ export default function StageSelect({ candidate }) {
   return (
     <Select
       aria-label={`Stage for ${candidate.name}`}
-      value={move.isPending ? move.variables : candidate.stage}
+      value={move.isPending ? move.variables.stage : candidate.stage}
       onChange={change}
       disabled={move.isPending}
       className="h-8 text-[12.5px]"

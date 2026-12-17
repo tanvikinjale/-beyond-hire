@@ -1,0 +1,43 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api } from "../lib/api.js";
+import { candidatesKey } from "./useOpenings.js";
+
+const key = (id) => ["candidate", id];
+
+/** One candidate with their opening, history ("events"), comments, and the previous/next candidate. */
+export const useCandidate = (id) => useQuery({ queryKey: key(id), queryFn: () => api(`/api/candidates/${id}`) });
+
+/** Move a candidate: mutate({ stage: "Interview", note: "optional reason" }). */
+export function useMoveCandidate(candidate) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (change) => api(`/api/candidates/${candidate.id}`, { method: "PATCH", json: change }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(candidatesKey(candidate.opening_id), (list) =>
+        list?.map((c) => (c.id === updated.id ? updated : c)),
+      );
+      // The history and the counts changed too. Returning this waits until the page has the new data.
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: key(candidate.id) }),
+        queryClient.invalidateQueries({ queryKey: ["openings"] }),
+      ]);
+    },
+  });
+}
+
+export function useAddComment(candidateId) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body) => api(`/api/candidates/${candidateId}/comments`, { method: "POST", json: { body } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(candidateId) }),
+  });
+}
+
+export function useDeleteComment(candidateId) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (commentId) => api(`/api/comments/${commentId}`, { method: "DELETE" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(candidateId) }),
+  });
+}

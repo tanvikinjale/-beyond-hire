@@ -5,7 +5,7 @@ import { useUpdateOpening } from "../../hooks/useOpenings.js";
 import { formatDate } from "../../lib/format.js";
 import Dialog from "../Dialog.jsx";
 import { useToast } from "../Toast.jsx";
-import { Button, control, EmptyState, ErrorBox, Field, Panel, Tag } from "../ui.jsx";
+import { Button, control, DetailsList, EmptyState, ErrorBox, Field, Panel, Tag } from "../ui.jsx";
 
 export default function JobDescriptionTab({ opening }) {
   return (
@@ -67,14 +67,7 @@ function Details({ opening: o }) {
   ];
   return (
     <Panel title="Role details" padded action={isHR && <Button size="sm" onClick={() => setEditing(true)} aria-label="Edit role details">Edit</Button>}>
-      <dl className="grid grid-cols-[130px_1fr] gap-3 text-[13.5px]">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-ink-3">{label}</dt>
-            <dd className="font-medium [overflow-wrap:anywhere]">{value || "—"}</dd>
-          </div>
-        ))}
-      </dl>
+      <DetailsList rows={rows} />
       {skills.length > 0 && (
         <>
           <h3 className="mb-2 mt-[18px] text-[13px] font-semibold text-ink-2">Key skills</h3>

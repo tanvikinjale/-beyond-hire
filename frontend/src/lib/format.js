@@ -10,3 +10,11 @@ export function ago(iso) {
 /** "17 Dec 2026" */
 export const formatDate = (iso) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
+
+/** "17 Dec 2026, 03:45 pm" */
+export const formatDateTime = (iso) =>
+  new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** "Asha Rao" -> "AR" */
+export const initials = (name) =>
+  (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0].toUpperCase()).join("");

@@ -130,6 +130,18 @@ export function Panel({ title, action, padded = false, className = "", children 
   );
 }
 
+/** Label and value pairs: rows={[["Phone", "98..."], ...]} */
+export const DetailsList = ({ rows }) => (
+  <dl className="grid grid-cols-[130px_1fr] gap-3 text-[13.5px]">
+    {rows.map(([label, value]) => (
+      <div key={label} className="contents">
+        <dt className="text-ink-3">{label}</dt>
+        <dd className="font-medium [overflow-wrap:anywhere]">{value || "—"}</dd>
+      </div>
+    ))}
+  </dl>
+);
+
 const TAG_KINDS = { default: "bg-brand-soft text-[#a9bdf8]", good: "bg-good-soft text-good", bad: "bg-bad-soft text-bad" };
 
 export const Tag = ({ kind = "default", children }) => (

@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router";
 
 import Layout from "./components/Layout.jsx";
+import Candidate from "./pages/Candidate.jsx";
 import Login from "./pages/Login.jsx";
 import NotFound from "./pages/NotFound.jsx";
 import NotMovedYet from "./pages/NotMovedYet.jsx";
@@ -16,7 +17,7 @@ export default function App() {
         <Route path="/" element={<Openings />} />
         <Route path="/openings/:id" element={<Opening />} />
         <Route path="/openings/:id/ranker" element={<NotMovedYet name="Resume Ranker" />} />
-        <Route path="/candidates/:id" element={<NotMovedYet name="Candidate" />} />
+        <Route path="/candidates/:id" element={<Candidate />} />
         <Route path="/team" element={<NotMovedYet name="Team & access" />} />
         <Route path="*" element={<NotFound />} />
       </Route>
