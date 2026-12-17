@@ -16,11 +16,11 @@ from sqlalchemy.exc import DataError
 from starlette.concurrency import run_in_threadpool
 
 from . import auth, config, pipeline, ranker, scoring
-from .agents import actions, debrief, interview_kit, outreach, ranking_runs, scheduler
+from .agents import actions, debrief, interview_kit, memory, outreach, ranking_runs, scheduler
 from .auth import current_user, require_hr
 from .database import add_event, candidate_out, check_ready, now, session_scope
 from .extract import extract_bytes, clean
-from .models import STAGES, AgentAction, Candidate, CalendarEvent, CandidateEvent, Comment, Email, FairnessCheck, Interview, Opening, Run, User
+from .models import STAGES, AgentAction, AgentMemory, Candidate, CalendarEvent, CandidateEvent, Comment, Email, FairnessCheck, Interview, Opening, Run, User
 
 
 @asynccontextmanager
@@ -217,6 +217,23 @@ def _get_opening(s, oid):
     return o
 
 
+@app.get("/api/openings/{oid}/reasons")
+def list_reasons(oid: int, u=Depends(require_hr)):
+    """Why HR decided against the AI, newest first. The AI sees the first "used" of them."""
+    with session_scope() as s:
+        _get_opening(s, oid)
+        reasons = [m.to_dict() for m in memory.for_opening(s, oid)]
+    return {"reasons": reasons, "used": min(memory.MAX_REASONS, len(reasons))}
+
+
+@app.delete("/api/reasons/{mid}")
+def delete_reason(mid: int, u=Depends(require_hr)):
+    with session_scope() as s:
+        if not s.execute(delete(AgentMemory).where(AgentMemory.id == mid)).rowcount:
+            raise HTTPException(404, "Reason not found")
+    return {"ok": True}
+
+
 # one "how many candidates are in this stage" column per stage
 STAGE_COUNTS = [func.count(Candidate.id).filter(Candidate.stage == st) for st in STAGES]
 BEST_FIRST = (Candidate.final_score.desc().nulls_last(), Candidate.id)
@@ -347,6 +364,7 @@ class CandidatePatch(BaseModel):
     stage: Optional[str] = None
     notes: Optional[str] = None
     note: str = ""    # optional reason, saved as a comment on the stage change
+    remember: bool = False  # HR only: also teach the AI this reason, if the move goes against its view
 
 
 def _get_candidate(s, cid):
@@ -371,9 +389,18 @@ def update_candidate(cid: int, body: CandidatePatch, u=Depends(current_user)):
             raise HTTPException(400, "Invalid stage")
         if body.stage is not None and body.stage != c.stage:
             note = body.note.strip()[:2000]
+            view = memory.ai_view(s, c) if body.remember and note and u["role"] == "HR" else None
+            teach = view and body.stage in view["against"]
+            if teach:
+                try:
+                    memory.check_reason(note)
+                except memory.NotAllowed as e:
+                    raise HTTPException(400, str(e))
             pipeline.move(s, c, body.stage, u["name"], note)
             if note:
                 _add_comment(s, cid, u, body.stage, note)
+            if teach:
+                memory.remember(s, c, view, body.stage, note, u["name"])
         if body.notes is not None:
             c.notes = body.notes
         s.flush()
@@ -403,6 +430,7 @@ def candidate_detail(cid: int):
             select(Comment).where(Comment.candidate_id == cid).order_by(Comment.created_at.desc(), Comment.id.desc()))]
         kit = interview_kit.latest(s, cid)
         c["interview_kit"] = kit.to_dict() if kit else None
+        c["ai_view"] = memory.ai_view(s, row)
         c["debrief"] = debrief.current(s, cid, [m["id"] for m in c["comments"]])
         c["interviews"] = _interviews(s, cid)
         c["times_suggested"] = scheduler.has_pending(s, cid)

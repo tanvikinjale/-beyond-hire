@@ -351,7 +351,7 @@ def review(job, p, c):
             # lite models answer in 1-5s; if one stalls (Gemini often holds a request ~30s before a 503), move on fast
             t_out = min(timeout_s, 15) if scoring.is_lite(m) else timeout_s
             r, cached = scoring.gemini_review(p["jd"], c["text"], m, thinking=job.thinking, timeout_s=t_out,
-                                               before_call=job.count_ai_call)
+                                               before_call=job.count_ai_call, lessons=p.get("lessons") or ())
             by = m
             break
         except scoring.QuotaError:

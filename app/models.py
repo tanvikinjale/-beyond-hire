@@ -265,6 +265,21 @@ class Debrief(Base):
     created_at: Mapped[Optional[str]]
 
 
+class AgentMemory(Base):
+    """Why HR decided against the AI's view. The AI sees the newest ones in later reviews. See app/agents/memory.py."""
+    __tablename__ = "agent_memory"
+    __table_args__ = (Index("ix_memory_opening", "opening_id"), Index("ix_memory_cand", "candidate_id"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    opening_id: Mapped[int] = mapped_column(ForeignKey("openings.id", ondelete="CASCADE"))
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
+    ai_view: Mapped[str]  # "The resume scored 82 out of 100"
+    decision: Mapped[str]  # "HR rejected them"
+    reason: Mapped[str]  # without names and gender words, as the AI sees it
+    created_by: Mapped[Optional[str]]
+    created_at: Mapped[Optional[str]]
+
+
 class CacheEntry(Base):
     """Saved AI results, so the same resume is never paid for twice."""
     __tablename__ = "cache"

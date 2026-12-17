@@ -17,10 +17,10 @@ from psycopg.rows import dict_row
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import OperationalError
 
-from .. import ranker
+from .. import config, ranker
 from ..database import get_engine, session_scope
 from ..models import RankingJob, strip_nul
-from . import graph
+from . import graph, memory
 
 log = logging.getLogger(__name__)
 
@@ -30,9 +30,13 @@ MAX_RESTARTS = 5  # a ranking that keeps crashing the server must not do so fore
 def start(opening_id, jd, skills, sheet_paths, resume_paths, run_dir, top_k, shortlist, weights, speed="balanced"):
     """Start a ranking in the background. Returns its Job, which the progress page reads."""
     job = ranker.Job(opening_id, speed if speed in ranker.SPEEDS else "balanced")
+    with session_scope() as s:
+        lessons = memory.lessons(s, opening_id)
+    if lessons and config.gemini_enabled():
+        job.log(f"The AI will take HR's reasons from {len(lessons)} earlier decision{'' if len(lessons) == 1 else 's'} into account")
     inputs = strip_nul({"jd": jd, "skills": skills, "sheet_paths": [str(p) for p in sheet_paths],
                         "resume_paths": [str(p) for p in resume_paths], "run_dir": str(run_dir), "top_k": top_k,
-                        "shortlist": shortlist, "weights": list(weights)})
+                        "shortlist": shortlist, "weights": list(weights), "lessons": lessons})
     with session_scope() as s:
         s.add(RankingJob(id=job.id, opening_id=opening_id, speed=job.speed, inputs=inputs, progress=job.progress_data()))
     _launch(job, inputs)

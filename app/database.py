@@ -9,7 +9,7 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from . import config
-from .models import CacheEntry, CandidateEvent, Debrief, User, strip_nul
+from .models import AgentMemory, CacheEntry, CandidateEvent, User, strip_nul
 
 
 @lru_cache(maxsize=1)
@@ -40,7 +40,7 @@ def check_ready():
     try:
         with session_scope() as s:
             s.scalar(select(User.id).limit(1))
-            s.scalar(select(Debrief.id).limit(1))  # the newest table
+            s.scalar(select(AgentMemory.id).limit(1))  # the newest table
     except OperationalError as e:
         raise SystemExit(f"Can't connect to Postgres. Is it running? (docker compose up -d db)\n{e.orig}")
     except ProgrammingError as e:

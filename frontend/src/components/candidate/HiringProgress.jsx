@@ -1,10 +1,12 @@
 import { useState } from "react";
 
+import { useAuth } from "../../hooks/useAuth.jsx";
 import { useMoveCandidate } from "../../hooks/useCandidate.js";
 import { formatDate, formatDateTime, plural } from "../../lib/format.js";
 import { FLOW, STAGES, STAGE_COLORS } from "../../lib/stages.js";
 import { useToast } from "../Toast.jsx";
 import { Button, Card, Field, Pill } from "../ui.jsx";
+import ReasonDialog from "./ReasonDialog.jsx";
 
 export default function HiringProgress({ candidate }) {
   const { events } = candidate;
@@ -75,34 +77,43 @@ function Step({ name, state, icon, date }) {
 }
 
 function MoveForm({ candidate }) {
+  const { isHR } = useAuth();
   const toast = useToast();
   const move = useMoveCandidate(candidate);
   // Suggest the next step. Hired and Rejected have none, so they suggest no change.
   const next = candidate.stage === "Rejected" ? undefined : FLOW[FLOW.indexOf(candidate.stage) + 1];
   const [stage, setStage] = useState(next ?? candidate.stage);
   const [note, setNote] = useState("");
+  const [asking, setAsking] = useState(false); // why HR decides against the AI
+  const view = candidate.ai_view;
 
   function submit(event) {
     event.preventDefault();
-    move.mutateAsync({ stage, note }).then(
-      () => toast(`Moved to ${stage}`),
-      (e) => toast(e.message, true),
-    );
+    if (isHR && view?.against.includes(stage)) setAsking(true);
+    else moveNow({ note }).catch((e) => toast(e.message, true));
+  }
+
+  async function moveNow(change) {
+    await move.mutateAsync({ stage, ...change });
+    toast(`Moved to ${stage}`);
   }
 
   return (
-    <form onSubmit={submit} className="mt-5 flex flex-wrap items-end gap-x-3 border-t border-line pt-[18px]">
-      <div className="w-[190px]">
-        <Field label="Move to stage" as="select" value={stage} onChange={(e) => setStage(e.target.value)}>
-          {STAGES.map((s) => <option key={s}>{s}</option>)}
-        </Field>
-      </div>
-      <div className="min-w-[220px] flex-1">
-        <Field label="Note for this change (optional)" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Cleared technical round with Panel A" />
-      </div>
-      <Button type="submit" kind="primary" className="mb-4 h-[41px]" disabled={move.isPending || stage === candidate.stage}>
-        {move.isPending ? "Updating…" : "Update stage"}
-      </Button>
-    </form>
+    <>
+      <form onSubmit={submit} className="mt-5 flex flex-wrap items-end gap-x-3 border-t border-line pt-[18px]">
+        <div className="w-[190px]">
+          <Field label="Move to stage" as="select" value={stage} onChange={(e) => setStage(e.target.value)}>
+            {STAGES.map((s) => <option key={s}>{s}</option>)}
+          </Field>
+        </div>
+        <div className="min-w-[220px] flex-1">
+          <Field label="Note for this change (optional)" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Cleared technical round with Panel A" />
+        </div>
+        <Button type="submit" kind="primary" className="mb-4 h-[41px]" disabled={move.isPending || stage === candidate.stage}>
+          {move.isPending ? "Updating…" : "Update stage"}
+        </Button>
+      </form>
+      {asking && <ReasonDialog view={view} stage={stage} note={note} onMove={moveNow} onClose={() => setAsking(false)} />}
+    </>
   );
 }

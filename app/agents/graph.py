@@ -37,6 +37,7 @@ class State(TypedDict, total=False):
     top_k: int
     shortlist: int
     weights: List[float]
+    lessons: List[dict]  # why HR decided against the AI before, for this opening
     # added by the steps
     cands: List[dict]
     short: List[int]  # numbers ("i") of the candidates who get an AI review
@@ -72,7 +73,8 @@ def _ai_step(function):
 def _for_each(name, numbers, state):
     """Start the step called name once for each of these candidates. Each gets only what it needs."""
     cands = {c["i"]: c for c in state["cands"]}
-    return [Send(name, {"jd": state["jd"], "skills": state["skills"], "short": state["short"], "cand": cands[i]})
+    return [Send(name, {"jd": state["jd"], "skills": state["skills"], "short": state["short"],
+                        "lessons": state.get("lessons") or [], "cand": cands[i]})
             for i in numbers]
 
 
