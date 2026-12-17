@@ -1,5 +1,4 @@
 """Ranking pipeline (port of tanvikinjale/resume-ranker) with detailed in-memory job tracking."""
-import json
 import re
 import threading
 import time
@@ -9,8 +8,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from . import config, db, scoring
+from . import config, scoring
+from .database import add_event, now, session_scope
 from .extract import dedupe, extract_bytes, extract_file, clean, fetch_drive, load_sheet
+from .models import Candidate, Run
 
 JOBS = {}
 _jobs_lock = threading.Lock()
@@ -334,29 +335,30 @@ def _run(job, jd, skills, sheet_paths, resume_paths, run_dir, top_k, shortlist, 
                  "model": ", ".join(used) if use_gemini else "local", "embedding": engine_embed,
                  "weights": [round(w_llm, 2), round(w_emb, 2), round(w_acad, 2)], "speed": job.speed,
                  "seconds": round(time.time() - job.started, 1)}
-        db.x("INSERT INTO runs(id, opening_id, created_at, stats) VALUES(?,?,?,?)",
-             (job.id, job.opening_id, db.now(), json.dumps(stats)))
-        for c in short + rest + [c for c in cands if not c.get("text")]:
-            r = c.get("review") or {}
-            # Auto-shortlist top-K picks that are at least a partial match (>= 50)
-            top = c.get("rank") and c["rank"] <= top_k and c["final_score"] >= 50
-            cid = db.x("""INSERT INTO candidates(opening_id, run_id, rank, name, email, phone, branch, cgpa, be_percent,
-                    final_score, llm_score, skills_score, projects_score, education_score, semantic_score,
-                    matched_skills, missing_skills, strengths, concerns, summary, resume_path, resume_link,
-                    source_file, scored_by, status, stage, created_at)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                 (job.opening_id, job.id, c.get("rank"), c["name"], c.get("email"), c.get("phone"), c.get("branch"),
-                  c.get("cgpa"), c.get("be_percent"), c.get("final_score"), r.get("overall"), r.get("skills_match"),
-                  r.get("experience_projects"), r.get("education_fit"), c.get("semantic_score"),
-                  json.dumps(r.get("matched_skills", [])), json.dumps(r.get("missing_skills", [])),
-                  r.get("strengths", ""), r.get("concerns", ""), r.get("one_line_summary", ""),
-                  c.get("resume_path"), c.get("resume_link"), c.get("source_file"), c.get("scored_by"),
-                  c.get("status", ""), "Shortlisted" if top else "New", db.now()))
-            note = (f"Ranked #{c['rank']} with score {c['final_score']}" if c.get("rank") else c.get("status", ""))
-            db.add_event(cid, "created", None, "New", "Resume Ranker", note)
-            if top:
-                db.add_event(cid, "stage", "New", "Shortlisted", "Resume Ranker", "Auto-shortlisted: top pick with score ≥ 50")
-            c["_item"]["cid"] = cid
+        with session_scope() as s:
+            s.add(Run(id=job.id, opening_id=job.opening_id, created_at=now(), stats=stats))
+            for c in short + rest + [c for c in cands if not c.get("text")]:
+                r = c.get("review") or {}
+                # Auto-shortlist top-K picks that are at least a partial match (>= 50)
+                top = c.get("rank") and c["rank"] <= top_k and c["final_score"] >= 50
+                row = Candidate(
+                    opening_id=job.opening_id, run_id=job.id, rank=c.get("rank"), name=c["name"], email=c.get("email"),
+                    phone=c.get("phone"), branch=c.get("branch"), cgpa=c.get("cgpa"), be_percent=c.get("be_percent"),
+                    final_score=c.get("final_score"), llm_score=r.get("overall"), skills_score=r.get("skills_match"),
+                    projects_score=r.get("experience_projects"), education_score=r.get("education_fit"),
+                    semantic_score=c.get("semantic_score"), matched_skills=r.get("matched_skills", []),
+                    missing_skills=r.get("missing_skills", []), strengths=r.get("strengths", ""),
+                    concerns=r.get("concerns", ""), summary=r.get("one_line_summary", ""),
+                    resume_path=c.get("resume_path"), resume_link=c.get("resume_link"), source_file=c.get("source_file"),
+                    scored_by=c.get("scored_by"), status=c.get("status", ""), stage="Shortlisted" if top else "New",
+                    created_at=now())
+                s.add(row)
+                s.flush()  # sends the INSERT now, so the new id is available
+                note = (f"Ranked #{c['rank']} with score {c['final_score']}" if c.get("rank") else c.get("status", ""))
+                add_event(s, row.id, "created", None, "New", "Resume Ranker", note)
+                if top:
+                    add_event(s, row.id, "stage", "New", "Shortlisted", "Resume Ranker", "Auto-shortlisted: top pick with score ≥ 50")
+                c["_item"]["cid"] = row.id
         job.stage_end("save", f"{len(cands)} candidates saved")
         job.stats = stats
         job.stage = "Done"

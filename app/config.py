@@ -11,8 +11,8 @@ DATA_DIR = Path(os.getenv("DATA_DIR") or (ROOT / "data"))
 # Send cookies only over HTTPS when deployed (set COOKIE_SECURE=1 on Render)
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "0") == "1"
 RESUME_DIR = DATA_DIR / "resumes"
-DB_PATH = DATA_DIR / "beyond_hire.db"
-STATIC_DIR = ROOT / "static"
+DB_PATH = DATA_DIR / "beyond_hire.db"  # old SQLite file, only read by scripts/sqlite_to_postgres.py
+FRONTEND_DIR = ROOT / "frontend" / "dist"  # the built React app (npm run build)
 
 for d in (DATA_DIR, RESUME_DIR):
     d.mkdir(parents=True, exist_ok=True)
@@ -24,6 +24,17 @@ def _f(name, default):
     except ValueError:
         return float(default)
 
+
+def _database_url(raw):
+    """Hosts hand out postgres:// or postgresql:// URLs; SQLAlchemy needs the driver (psycopg 3) named too."""
+    raw = raw.strip()
+    for prefix in ("postgres://", "postgresql://"):
+        if raw.startswith(prefix):
+            return "postgresql+psycopg://" + raw[len(prefix):]
+    return raw
+
+
+DATABASE_URL = _database_url(os.getenv("DATABASE_URL", ""))
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash").strip()

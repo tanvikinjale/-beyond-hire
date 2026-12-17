@@ -1,4 +1,4 @@
-"""User accounts, password hashing and cookie sessions (stdlib only)."""
+"""User accounts, password hashing and cookie sessions."""
 import hashlib
 import hmac
 import os
@@ -8,33 +8,15 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, Request
+from sqlalchemy import delete, func, select
 
-from . import db
+from .database import now, session_scope
+from .models import User, UserSession
 
 COOKIE = "bh_session"
 SESSION_DAYS = 14
 ROLES = ("HR", "Interviewer")
 PBKDF2_ITER = 260_000
-
-db.x("""CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    email TEXT NOT NULL UNIQUE,
-    role TEXT NOT NULL DEFAULT 'Interviewer',
-    password_hash TEXT NOT NULL,
-    active INTEGER NOT NULL DEFAULT 1,
-    must_change INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT,
-    last_login TEXT
-)""")
-if "user_id" not in [r["name"] for r in db.q("PRAGMA table_info(comments)")]:
-    db.x("ALTER TABLE comments ADD COLUMN user_id INTEGER")
-db.x("""CREATE TABLE IF NOT EXISTS sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-    created_at TEXT,
-    expires_at TEXT
-)""")
 
 
 # ---------------- passwords ----------------
@@ -64,7 +46,9 @@ def public_user(u):
 
 
 def get_user_by_email(email):
-    return db.q("SELECT * FROM users WHERE lower(email)=lower(?)", (email.strip(),), one=True)
+    with session_scope() as s:
+        u = s.scalar(select(User).where(func.lower(User.email) == email.strip().lower()))
+        return u.to_dict() if u else None
 
 
 def create_user(name, email, role, password, must_change=True):
@@ -75,15 +59,19 @@ def create_user(name, email, role, password, must_change=True):
     check_password_rules(password)
     if get_user_by_email(email):
         raise HTTPException(400, "A user with that email already exists")
-    uid = db.x("INSERT INTO users(name, email, role, password_hash, must_change, created_at) VALUES(?,?,?,?,?,?)",
-               (name.strip(), email.strip().lower(), role, hash_password(password), 1 if must_change else 0, db.now()))
-    return db.q("SELECT * FROM users WHERE id=?", (uid,), one=True)
+    with session_scope() as s:
+        u = User(name=name.strip(), email=email.strip().lower(), role=role, password_hash=hash_password(password),
+                 must_change=1 if must_change else 0, created_at=now())
+        s.add(u)
+        s.flush()  # sends the INSERT now, so the new id is available
+        return u.to_dict()
 
 
 def bootstrap_admin():
     """Create the first HR admin from ADMIN_EMAIL / ADMIN_PASSWORD if there are no users yet."""
-    if db.q("SELECT COUNT(*) AS n FROM users", one=True)["n"]:
-        return
+    with session_scope() as s:
+        if s.scalar(select(User.id).limit(1)) is not None:
+            return
     email, pw = os.getenv("ADMIN_EMAIL", "").strip(), os.getenv("ADMIN_PASSWORD", "")
     if email and pw:
         create_user(os.getenv("ADMIN_NAME", "HR Admin"), email, "HR", pw, must_change=False)
@@ -100,33 +88,36 @@ def _th(token):
 def new_session(user_id):
     token = secrets.token_urlsafe(32)
     exp = datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)
-    db.x("INSERT INTO sessions(token_hash, user_id, created_at, expires_at) VALUES(?,?,?,?)",
-         (_th(token), user_id, db.now(), exp.isoformat(timespec="seconds")))
-    db.x("UPDATE users SET last_login=? WHERE id=?", (db.now(), user_id))
+    with session_scope() as s:
+        s.add(UserSession(token_hash=_th(token), user_id=user_id, created_at=now(),
+                          expires_at=exp.isoformat(timespec="seconds")))
+        s.get(User, user_id).last_login = now()
     return token
 
 
 def end_session(token):
     if token:
-        db.x("DELETE FROM sessions WHERE token_hash=?", (_th(token),))
+        with session_scope() as s:
+            s.execute(delete(UserSession).where(UserSession.token_hash == _th(token)))
 
 
-def end_user_sessions(user_id, except_token=None):
+def end_user_sessions(s, user_id, except_token=None):
+    stmt = delete(UserSession).where(UserSession.user_id == user_id)
     if except_token:
-        db.x("DELETE FROM sessions WHERE user_id=? AND token_hash!=?", (user_id, _th(except_token)))
-    else:
-        db.x("DELETE FROM sessions WHERE user_id=?", (user_id,))
+        stmt = stmt.where(UserSession.token_hash != _th(except_token))
+    s.execute(stmt)
 
 
 def user_from_request(request: Request):
     token = request.cookies.get(COOKIE)
     if not token:
         return None
-    row = db.q("""SELECT u.* , s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id
-                  WHERE s.token_hash=?""", (_th(token),), one=True)
-    if not row or not row["active"] or row["expires_at"] < datetime.now(timezone.utc).isoformat(timespec="seconds"):
+    with session_scope() as s:
+        row = s.execute(select(User, UserSession.expires_at).join(UserSession, UserSession.user_id == User.id)
+                        .where(UserSession.token_hash == _th(token))).first()
+    if not row or not row.User.active or row.expires_at < now():
         return None
-    return row
+    return row.User.to_dict()
 
 
 def current_user(request: Request):
