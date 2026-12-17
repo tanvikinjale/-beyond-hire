@@ -6,3 +6,7 @@ export function ago(iso) {
   const days = Math.floor((Date.now() - new Date(iso)) / 86_400_000);
   return days <= 0 ? "today" : `${plural(days, "day")} ago`;
 }
+
+/** "17 Dec 2026" */
+export const formatDate = (iso) =>
+  iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";

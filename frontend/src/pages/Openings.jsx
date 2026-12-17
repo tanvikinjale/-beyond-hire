@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router";
 import AddOpeningDialog from "../components/AddOpeningDialog.jsx";
 import Hero from "../components/Hero.jsx";
 import OpeningCard from "../components/OpeningCard.jsx";
-import { Button, control, EmptyState, eyebrow, Pill } from "../components/ui.jsx";
+import { Button, EmptyState, Pill, SearchInput, SectionHeading } from "../components/ui.jsx";
 import { useAuth } from "../hooks/useAuth.jsx";
 import { useOpenings } from "../hooks/useOpenings.js";
 import { plural } from "../lib/format.js";
@@ -96,19 +96,13 @@ function OpeningList({ openings, isHR }) {
 
   return (
     <>
-      <div className="mb-3.5 mt-[30px] flex items-center gap-3.5">
-        <h2 className={eyebrow}>All openings</h2>
-        <span className="h-px flex-1 bg-line" />
-        <span className="text-[12.5px] text-ink-3">{openings.length} total</span>
-      </div>
+      <SectionHeading note={`${openings.length} total`}>All openings</SectionHeading>
       <div className="mb-4 flex flex-wrap items-center gap-2.5">
-        <input
-          type="search"
+        <SearchInput
           aria-label="Search openings by title, department, location or skill"
           placeholder="Search by title, department, location"
           value={search}
-          onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })}
-          className={`${control} h-[38px] max-w-[340px] flex-1 rounded-full! bg-glass-2! px-4!`}
+          onChange={(value) => setParams(value ? { q: value } : {}, { replace: true })}
         />
         <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-1.5">
           {FILTERS.map((name) => (
