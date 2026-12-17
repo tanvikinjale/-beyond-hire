@@ -63,6 +63,7 @@ class Job:
         self.concurrency = SPEEDS[speed][2] if self.models else 8  # reviews at the same time
         self.review_slots = threading.Semaphore(self.concurrency)
         self.first_model = 0     # position in models of the first one still within its quota
+        self.ai_calls = 0        # requests sent to Gemini so far
         self.lock = threading.Lock()
         self.save_lock = threading.Lock()
 
@@ -70,6 +71,13 @@ class Job:
         with self.lock:
             self.logs.append({"t": _ts(), "msg": msg, "level": level})
             self.logs = self.logs[-400:]
+
+    def count_ai_call(self):
+        """Called before every request to Gemini. Raises LimitError once this ranking has used up its share."""
+        with self.lock:
+            if self.ai_calls >= config.MAX_AI_CALLS:
+                raise scoring.LimitError(f"this ranking reached its limit of {config.MAX_AI_CALLS} AI calls")
+            self.ai_calls += 1
 
     def stage_start(self, key, progress, detail=""):
         for s in self.stages:
@@ -94,7 +102,7 @@ class Job:
         c["i"] = it["i"]
 
     # what the progress page needs after a restart
-    SAVED = ("started", "stage", "progress", "stages", "items", "logs", "review_secs")
+    SAVED = ("started", "stage", "progress", "stages", "items", "logs", "review_secs", "ai_calls")
 
     def progress_data(self):
         with self.lock:
@@ -111,7 +119,8 @@ class Job:
         job = cls(row.opening_id, row.speed)
         job.id = row.id
         for name in cls.SAVED:
-            setattr(job, name, row.progress[name])
+            if name in row.progress:  # it may have been saved by an older version of the app
+                setattr(job, name, row.progress[name])
         return job
 
     @classmethod
@@ -288,8 +297,8 @@ def semantic(job, p):
     sims = None
     if config.gemini_enabled():
         try:
-            qv = scoring.gemini_embed([p["jd"]], "RETRIEVAL_QUERY", job.log)[0]
-            dv = scoring.gemini_embed([c["text"] for c in ready], "RETRIEVAL_DOCUMENT", job.log)
+            qv = scoring.gemini_embed([p["jd"]], "RETRIEVAL_QUERY", job.log, job.count_ai_call)[0]
+            dv = scoring.gemini_embed([c["text"] for c in ready], "RETRIEVAL_DOCUMENT", job.log, job.count_ai_call)
             sims = [scoring.cosine(qv, d) for d in dv]
             engine_embed = config.EMBED_MODEL
         except Exception as e:
@@ -339,7 +348,8 @@ def review(job, p, c):
         try:
             # lite models answer in 1-5s; if one stalls (Gemini often holds a request ~30s before a 503), move on fast
             t_out = min(timeout_s, 15) if scoring.is_lite(m) else timeout_s
-            r, cached = scoring.gemini_review(p["jd"], c["text"], m, thinking=thinking, timeout_s=t_out)
+            r, cached = scoring.gemini_review(p["jd"], c["text"], m, thinking=thinking, timeout_s=t_out,
+                                               before_call=job.count_ai_call)
             by = m
             break
         except scoring.QuotaError:
@@ -351,6 +361,8 @@ def review(job, p, c):
             if switched:
                 job.log(f"{m}: quota used up (429), switching to next model for remaining resumes", "warn")
             idx = max(idx + 1, job.first_model)
+        except scoring.LimitError:
+            idx += 1  # the next model can still have a cached answer, which is free
         except scoring.BusyError as e:
             job.log(f"{c['name']}: {m} busy/slow ({str(e)[:60]}), trying next model", "warn")
             idx += 1
@@ -379,6 +391,10 @@ def _models_used(p):
 
 def score(job, p):
     """Combine AI review, semantic similarity and academics into the final score, and rank."""
+    by_local = sum(r["scored_by"] == "local" for r in p["reviews"])
+    if by_local and job.models and job.ai_calls >= config.MAX_AI_CALLS:
+        job.log(f"This ranking reached its limit of {config.MAX_AI_CALLS} AI calls, so {by_local} of {len(p['short'])} resumes "
+                "got the local scorer. To change the limit, set MAX_AI_CALLS in .env.", "warn")
     avg = (sum(job.review_secs) / len(job.review_secs)) if job.review_secs else 0
     job.stage_end("review", f"{len(p['short'])} reviewed · models: {', '.join(_models_used(p))}" + (f" · avg {avg:.1f}s each" if avg else ""))
     cands = _copy(p["cands"])
@@ -409,7 +425,7 @@ def save(job, p):
     job.stage_start("save", 96)
     stats = {"total": len(p["cands"]), "fetched": p["fetched"], "scored": len(p["short"]), "top_k": min(p["top_k"], len(p["short"])),
              "model": ", ".join(_models_used(p)) if config.gemini_enabled() else "local", "embedding": p["embedding"],
-             "weights": [round(w[0], 2), round(w[1], 2), round(w[2], 2)], "speed": job.speed,
+             "weights": [round(w[0], 2), round(w[1], 2), round(w[2], 2)], "speed": job.speed, "ai_calls": job.ai_calls,
              "seconds": round(time.time() - job.started, 1)}
     with session_scope() as s:
         # In the same transaction as the results, so a restart can never save them twice

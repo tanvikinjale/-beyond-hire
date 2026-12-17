@@ -67,6 +67,10 @@ class QuotaError(Exception):
     """Model's quota is used up: switch model for the rest of the run."""
 
 
+class LimitError(Exception):
+    """This ranking has used all the Gemini requests it may make (MAX_AI_CALLS)."""
+
+
 class BusyError(Exception):
     """Model is overloaded (503) or timed out: try the next model for this resume only."""
 
@@ -101,7 +105,8 @@ def _gclient():
         return _client
 
 
-def gemini_embed(texts, task_type, log):
+def gemini_embed(texts, task_type, log, before_call=None):
+    """before_call runs before every real request, not for cached results. It can raise LimitError to prevent it."""
     from google.genai import types
 
     out = [None] * len(texts)
@@ -116,6 +121,8 @@ def gemini_embed(texts, task_type, log):
     for start in range(0, len(todo), 50):
         chunk = todo[start:start + 50]
         for attempt in range(4):
+            if before_call:
+                before_call()
             try:
                 res = _gclient().models.embed_content(
                     model=config.EMBED_MODEL,
@@ -138,10 +145,15 @@ def gemini_embed(texts, task_type, log):
 _THINKING_OK = {}  # model -> whether thinking_level is accepted
 
 
-def gemini_structured(model, system, prompt, schema, thinking=None, temperature=0, timeout_s=45):
+def gemini_structured(model, system, prompt, schema, thinking=None, temperature=0, timeout_s=45, before_call=None):
     """One Gemini call whose answer must fit schema (a Pydantic model).
-    Raises QuotaError or BusyError when it's worth trying another model."""
+    Raises QuotaError or BusyError when it's worth trying another model. before_call: see gemini_embed."""
     from google.genai import types
+
+    def call():
+        if before_call:
+            before_call()
+        return _gclient().models.generate_content(model=model, contents=prompt, config=types.GenerateContentConfig(**kw))
 
     kw = dict(system_instruction=system, temperature=temperature, response_mime_type="application/json",
               response_schema=schema, http_options=types.HttpOptions(timeout=int(timeout_s * 1000)))
@@ -149,14 +161,16 @@ def gemini_structured(model, system, prompt, schema, thinking=None, temperature=
         kw["thinking_config"] = types.ThinkingConfig(thinking_level=thinking)
     try:
         try:
-            resp = _gclient().models.generate_content(model=model, contents=prompt, config=types.GenerateContentConfig(**kw))
+            resp = call()
         except Exception as e:
             if "thinking" in str(e).lower() and "thinking_config" in kw:
                 _THINKING_OK[model] = False  # model doesn't support it: retry without
                 kw.pop("thinking_config")
-                resp = _gclient().models.generate_content(model=model, contents=prompt, config=types.GenerateContentConfig(**kw))
+                resp = call()
             else:
                 raise
+    except LimitError:
+        raise
     except Exception as e:
         if _is_quota(e):
             raise QuotaError(str(e))
@@ -166,7 +180,7 @@ def gemini_structured(model, system, prompt, schema, thinking=None, temperature=
     return resp.parsed if isinstance(resp.parsed, schema) else schema(**json.loads(resp.text))
 
 
-def gemini_review(jd, resume, model, thinking="low", timeout_s=45):
+def gemini_review(jd, resume, model, thinking="low", timeout_s=45, before_call=None):
     """Structured resume review. thinking: 'low' (fast) or None (model default, slower).
     Returns (data, cached)."""
     resume = resume[:15000]
@@ -175,7 +189,8 @@ def gemini_review(jd, resume, model, thinking="low", timeout_s=45):
     if hit:
         return hit, True
     prompt = f"<job_description>\n{jd}\n</job_description>\n\n<resume>\n{resume}\n</resume>"
-    data = gemini_structured(model, SYSTEM_PROMPT, prompt, ResumeScore, thinking=thinking, timeout_s=timeout_s).model_dump()
+    data = gemini_structured(model, SYSTEM_PROMPT, prompt, ResumeScore, thinking=thinking, timeout_s=timeout_s,
+                             before_call=before_call).model_dump()
     database.cache_set(ck, data)
     return data, False
 

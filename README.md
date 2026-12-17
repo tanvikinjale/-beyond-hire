@@ -14,6 +14,7 @@ Internal hiring system for Beyond, used by HR and interviewers.
    - **Stage A** computes semantic similarity, using Gemini `gemini-embedding-001` cosine similarity normalized min-max within the run. The top `shortlist` candidates go on to Stage B.
    - **Stage B** is a Gemini structured review. It gives an overall fit plus skills, projects and education scores, matched and missing skills, strengths and concerns. It uses the same bias and prompt-injection guard as resume-ranker. If a model's quota runs out, it falls back to the next model.
    - Progress is saved in Postgres after every step and every AI review. If the server restarts during a ranking, it carries on where it stopped. The saved progress is deleted when the ranking ends.
+   - One ranking makes at most 300 Gemini requests (`MAX_AI_CALLS` in `.env`). After that, the remaining resumes get the local scorer, and the processing log says so.
    - **Final score** = 0.60 × AI review + 0.25 × semantic + 0.15 × academics (CGPA × 10 or BE %, 50 if missing). The weights can be changed in the UI.
    - Results show as ranked cards with score rings and an Excel download. Candidates are saved to the opening. Top-K picks scoring 50 or more are auto-moved to **Shortlisted**.
    - **Without `GEMINI_API_KEY`**, a local engine runs instead (TF-IDF similarity plus JD skill matching), so the app works offline.

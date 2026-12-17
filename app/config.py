@@ -46,6 +46,8 @@ EMBED_MODEL = os.getenv("EMBED_MODEL", "gemini-embedding-001").strip()
 W_LLM = _f("W_LLM", 0.60)
 W_EMBED = _f("W_EMBED", 0.25)
 W_ACADEMIC = _f("W_ACADEMIC", 0.15)
+# Most requests one ranking may send to Gemini. After that, the remaining resumes get the local scorer.
+MAX_AI_CALLS = max(0, int(_f("MAX_AI_CALLS", 300)))
 LLM_CONCURRENCY = max(1, int(_f("LLM_CONCURRENCY", 2)))
 
 MAX_FILE_MB = 15
