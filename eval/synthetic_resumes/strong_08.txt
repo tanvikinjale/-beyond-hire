@@ -1,0 +1,7 @@
+Tenzin Dorjee
+Full-stack Developer, Homestay Himalaya (2021 - 2025)
+- Booking platform for 800 homestays: Python, FastAPI, PostgreSQL, React
+- Payment webhooks, retries and reconciliation; zero lost payments in two seasons
+- Docker Compose locally, Kubernetes in production, alerts through Prometheus
+- Integration tests for every booking rule
+Education: BCA, Sikkim Manipal University

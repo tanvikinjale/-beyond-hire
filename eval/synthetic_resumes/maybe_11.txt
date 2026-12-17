@@ -1,0 +1,7 @@
+George Thomas
+Integration Specialist, Hospitalink (2020 - now)
+- Connect hospital systems with Mirth and Power Automate; SQL Server queries every day
+- About 15 Python scripts that clean incoming files
+- Take calls from hospitals when a connection fails
+Skills: SQL, Python scripting, HL7, REST APIs (as a user)
+Education: B.Sc. Biotechnology, Mahatma Gandhi University

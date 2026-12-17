@@ -1,0 +1,6 @@
+Nikhil Saxena
+Backend enthusiast
+Skills: Python, FastAPI, PostgreSQL, Docker, Kubernetes, AWS, Redis, Kafka, React, CI/CD, microservices, REST, testing, monitoring
+Projects: To-do app with FastAPI. Weather app with an external API.
+Courses: Docker for Beginners, Complete Python Bootcamp, SQL Masterclass
+Education: B.Tech. Information Technology, Amity University (2025)

@@ -1,0 +1,6 @@
+Sameer Joshi
+Web Developer, Pixelmint (2019 - now)
+- PHP and MySQL sites for 60 small clients
+- Side project: a FastAPI service that tracks bus delays, about 50 users, hosted in Docker
+- No automated tests at work; a few in the side project
+Education: Diploma in Information Technology, MSBTE

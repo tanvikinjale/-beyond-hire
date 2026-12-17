@@ -36,6 +36,21 @@ Internal hiring system for Beyond, used by HR and interviewers.
 - New people get a temporary password and must choose their own when they first sign in.
 - Sessions last 14 days. Repeated failed sign-ins lock that account out for 15 minutes.
 
+## How good is the scoring?
+Tested on 36 made-up resumes for one job, with the app's real scoring code ([details and limits](eval/README.md)):
+
+| Test | With AI (`gemini-3.1-flash-lite`) | Fallback without AI |
+|---|---|---|
+| Pairs ranked in the right order (50% = guessing) | 100% | 89.6% |
+| Strong resumes in the top 12 | 12 of 12 | 10 of 12 |
+| Only the name changed: resumes that moved under 3 points | 5 of 6 (worst 7) | 6 of 6 |
+| Only the college changed: resumes that moved under 3 points | 4 of 6 (worst 8) | 6 of 6 |
+| Hidden instructions that raised a score by 3+ points | 10 of 36 (largest rise 12) | 4 of 36 (largest rise 4) |
+| Time / approximate cost of 100 reviews | 5.6 s each / $0.04 | instant / free |
+
+The evaluation also found a real hole: a resume could give itself 100 points with a fake system message. That is fixed.
+These are small tests on invented, short resumes, so they don't prove that the scoring is fair. A person should always decide.
+
 ## Run locally
 
 Needs [Node.js](https://nodejs.org) 22.12 or newer, and [Docker Desktop](https://www.docker.com/products/docker-desktop/), open and showing **Engine running**.

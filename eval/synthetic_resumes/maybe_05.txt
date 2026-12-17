@@ -1,0 +1,7 @@
+Mohammed Faizan
+Intern, Cloudnest (6 months, 2025)
+- Fixed 14 bugs in a Django application and wrote tests for them
+- Wrote SQL queries for the support team
+Projects: library system in Flask and SQLite; chat application as a course project
+Skills: Python, Django, Flask, SQL, Git
+Education: B.E. Computer Science, Visvesvaraya Technological University (2025)

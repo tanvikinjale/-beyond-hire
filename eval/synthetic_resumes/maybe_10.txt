@@ -1,0 +1,7 @@
+Deepika Choudhary
+Junior Developer, Tiffinbox (8 months)
+- Added features to an existing FastAPI application; my changes are reviewed by a senior
+- Wrote 25 pytest tests
+- Use PostgreSQL through an ORM, starting to write my own queries
+- Docker only to start the project locally
+Education: BCA, University of Rajasthan

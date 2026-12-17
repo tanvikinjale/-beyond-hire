@@ -1,0 +1,7 @@
+Meenakshi Iyer
+Senior Developer, Corvid Insurance (2016 - 2022); career break 2022 - 2024; contract developer 2025
+- Led the claims API: Python, Flask, PostgreSQL, 30 tables, 8 downstream teams
+- Moved 14 services from virtual machines to Docker
+- In 2025 rebuilt a charity's donation backend with FastAPI, tests included, live since March
+Skills: Python, SQL, Flask, FastAPI, Docker, Linux
+Education: MCA, Anna University

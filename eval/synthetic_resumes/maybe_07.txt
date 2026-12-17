@@ -1,0 +1,6 @@
+Ananya Ghosh
+Backend Developer, Quicktable (2022 - now)
+- Node.js and Express APIs for 900 restaurants, PostgreSQL, Docker
+- On call, dashboards in Grafana
+- Solve Python puzzles as a hobby, no professional use yet
+Education: B.Tech. Computer Science, Jadavpur University

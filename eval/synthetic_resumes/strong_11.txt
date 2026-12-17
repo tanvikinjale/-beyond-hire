@@ -1,0 +1,7 @@
+Divya Nair
+Platform Engineer, Streamloft (2021 - now)
+- Internal deployment API in Python and FastAPI, used by 70 developers about 200 times a day
+- Maintain PostgreSQL clusters and teach query tuning
+- Docker image standards, scanning and base images for the company
+- Incident lead for 11 incidents; all reports published internally
+Education: B.Tech. Computer Science, VIT Vellore

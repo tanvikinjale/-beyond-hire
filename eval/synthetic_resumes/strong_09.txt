@@ -1,0 +1,7 @@
+Sneha Patil
+QA Engineer, then Backend Engineer, Fintrack (2020 - now)
+- Since 2023: own the statements service (Python, FastAPI, PostgreSQL), 99.95% available
+- Found and fixed a double-booking bug that cost 3 lakh rupees a month
+- Built the Docker test environment the whole team of 18 uses
+- Explain outages to non-technical colleagues in a monthly review
+Education: B.Sc. Computer Science, Fergusson College

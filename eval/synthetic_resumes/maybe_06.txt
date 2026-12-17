@@ -1,0 +1,7 @@
+Suresh Babu
+System Administrator, Deltacom (2017 - now)
+- Look after 120 Linux servers and 30 Docker hosts
+- Python and Bash scripts for backups, reports and user accounts
+- PostgreSQL administration: upgrades, backups, access
+- Have not built an API; would like to move into development
+Education: B.Sc. Physics, Madurai Kamaraj University

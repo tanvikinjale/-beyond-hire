@@ -1,0 +1,7 @@
+Pooja Deshmukh
+Data Analyst, Retail Pulse (2022 - now)
+- Python (pandas) and SQL every day; 40 reports for the sales team
+- Automated a weekly report that took two days by hand
+- Small Flask page that shows the latest figures to my own team
+Skills: Python, pandas, SQL, Excel, Tableau
+Education: B.Sc. Statistics, Delhi University

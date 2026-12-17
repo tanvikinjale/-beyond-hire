@@ -1,0 +1,7 @@
+Harpreet Singh
+Programmer, State Transport Department (2019 - 2025)
+- Wrote and maintain the online pass renewal system: Python, Flask, PostgreSQL, about 9 lakh renewals a year
+- Put the system into Docker containers so that the two district offices run the same version
+- Handle production problems and keep a log of every incident and its cause
+- Unit tests for all fee rules; trained 12 clerks
+Education: Diploma in Computer Engineering, Government Polytechnic, Ludhiana

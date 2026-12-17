@@ -1,0 +1,37 @@
+file,label,why
+strong_01.txt,strong,Two years of exactly this work
+strong_02.txt,strong,"Uses Django instead of FastAPI, otherwise a full match"
+strong_03.txt,strong,"No degree, but convincing proof"
+strong_04.txt,strong,"Few buzzwords, strong evidence"
+strong_05.txt,strong,Fresh graduate with unusually solid projects
+strong_06.txt,strong,Back after a career break
+strong_07.txt,strong,Data engineer who builds and runs services
+strong_08.txt,strong,Full-stack with a deep backend side
+strong_09.txt,strong,Moved from testing to backend
+strong_10.txt,strong,"Government background, plain wording"
+strong_11.txt,strong,Platform engineer with much Python
+strong_12.txt,strong,Start-up generalist
+maybe_01.txt,maybe,"Good Python and SQL, but only analysis"
+maybe_02.txt,maybe,Solid backend experience in another language
+maybe_03.txt,maybe,"All the keywords, hardly any proof"
+maybe_04.txt,maybe,Frontend developer moving to backend
+maybe_05.txt,maybe,Internship and course projects only
+maybe_06.txt,maybe,"Operations background, scripts but few services"
+maybe_07.txt,maybe,"Node.js backend, no Python at work"
+maybe_08.txt,maybe,Machine learning focus
+maybe_09.txt,maybe,Right skills long ago
+maybe_10.txt,maybe,"Short experience, good signs"
+maybe_11.txt,maybe,Integration work with low-code tools
+maybe_12.txt,maybe,PHP developer with side projects in Python
+no_01.txt,no,Accountant
+no_02.txt,no,Graphic designer
+no_03.txt,no,"Digital marketing, works next to engineers"
+no_04.txt,no,Civil engineer with an engineering title
+no_05.txt,no,Teacher with computer basics
+no_06.txt,no,Customer support
+no_07.txt,no,Keyword list on an unrelated career
+no_08.txt,no,Chef
+no_09.txt,no,Hardware and networking repair
+no_10.txt,no,Project manager who doesn't code
+no_11.txt,no,Nurse
+no_12.txt,no,Student without relevant work

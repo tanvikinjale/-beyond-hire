@@ -1,0 +1,7 @@
+Ishaan Tiwari
+Final-year student and maintainer
+- Maintainer of an open source task queue in Python (1,900 stars); reviewed and merged 120 contributions
+- Summer intern at Paylane: shipped a refunds API in FastAPI and PostgreSQL that handles 15,000 refunds a month
+- Run a timetable service for 4,000 students in Docker, with monitoring and weekly backups
+- Tests and automatic deployment for all of the above
+Education: B.Tech. Information Technology, Government Engineering College, Bhopal (2026)
