@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import case, delete, func, select
@@ -21,31 +21,24 @@ from .extract import extract_bytes, clean
 from .models import STAGES, Candidate, CandidateEvent, Comment, Opening, Run, User
 
 app = FastAPI(title="Beyond Hire", docs_url=None, redoc_url=None, openapi_url=None)
-app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")
 check_ready()
 auth.bootstrap_admin()
-
-PUBLIC_PATHS = {"/login", "/api/auth/login", "/healthz", "/favicon.ico"}
-
-
-def is_public(path):
-    return path in PUBLIC_PATHS or path.startswith("/static/")
 
 
 @app.middleware("http")
 async def auth_gate(request: Request, call_next):
+    """Every /api/ call needs a signed-in user, except signing in. The pages hold no data, so anyone can load them."""
     path = request.url.path
-    request.state.user = await run_in_threadpool(auth.user_from_request, request)
-    if not request.state.user and not is_public(path):
-        if path.startswith("/api/"):
+    is_api = path.startswith("/api/")
+    if is_api:
+        request.state.user = await run_in_threadpool(auth.user_from_request, request)
+        if not request.state.user and path != "/api/auth/login":
             return JSONResponse({"detail": "Please sign in"}, status_code=401)
-        nxt = path if path != "/" else ""
-        return RedirectResponse("/login" + (f"?next={nxt}" if nxt else ""), status_code=302)
     resp = await call_next(request)
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
-    if path.startswith("/api/"):
+    if is_api:
         resp.headers.setdefault("Cache-Control", "no-store")
     return resp
 
@@ -54,43 +47,6 @@ async def auth_gate(request: Request, call_next):
 async def bad_value(request: Request, exc: DataError):
     """Postgres refused a value, e.g. a number that is too big for its column."""
     return JSONResponse({"detail": "One of the values is not valid"}, status_code=400)
-
-
-# ---------------- pages ----------------
-def page(name):
-    return FileResponse(config.STATIC_DIR / name)
-
-
-@app.get("/login")
-def login_page(request: Request):
-    if request.state.user:
-        return RedirectResponse("/", status_code=302)
-    return page("login.html")
-
-
-@app.get("/team")
-def team_page(request: Request):
-    return page("team.html")
-
-
-@app.get("/")
-def home():
-    return page("index.html")
-
-
-@app.get("/openings/{oid}")
-def opening_page(oid: int):
-    return page("opening.html")
-
-
-@app.get("/openings/{oid}/ranker")
-def ranker_page(oid: int):
-    return page("ranker.html")
-
-
-@app.get("/candidates/{cid}")
-def candidate_page(cid: int):
-    return page("candidate.html")
 
 
 @app.get("/healthz")
@@ -574,3 +530,20 @@ def export(oid: int, run: Optional[str] = None):
     fname = _safe(f"{o['title']}_candidates.xlsx")
     return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+# ---------------- React app ----------------
+# Keep this last: the second route answers every address the routes above didn't.
+app.mount("/assets", StaticFiles(directory=config.FRONTEND_DIR / "assets", check_dir=False), name="assets")
+
+
+@app.get("/{path:path}")
+def react_app(path: str):
+    """Every page is the same index.html; React reads the address and shows the right one."""
+    if path.startswith("api/"):
+        raise HTTPException(404, "Not found")
+    index = config.FRONTEND_DIR / "index.html"
+    if not index.is_file():
+        raise HTTPException(503, "The React app isn't built yet. In the frontend folder, run: npm install, then npm run build")
+    # no-cache: check for a new version on every visit, so people get updates straight after a deploy
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})

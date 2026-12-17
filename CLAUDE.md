@@ -133,4 +133,4 @@ Do this in small steps. The app must work at the end of every step.
 - [ ] Put the eval results table and an architecture diagram in `README.md`.
 
 ## Current status
-- Phase 0: in progress. 0a to 0e done: the app runs on Postgres locally, and every page has a React version. Next: 0f. Old `static/` pages stay until 0f, because port 8000 still serves them. Don't push to `main` until 0f: Render has no Postgres yet.   <!-- update this line as phases finish -->
+- Phase 0: in progress. 0a to 0e done. 0f: the code is done (FastAPI serves the React app, old `static/` pages deleted, `render.yaml` updated). Still to do: create the Neon database, copy any live data, then deploy. Don't push to `main` before that: it redeploys the live site.   <!-- update this line as phases finish -->

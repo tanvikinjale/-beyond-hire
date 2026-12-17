@@ -26,7 +26,7 @@ Internal hiring system for Beyond, used by HR and interviewers.
 
 ## Run locally
 
-Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/), open and showing **Engine running**.
+Needs [Node.js](https://nodejs.org) 22.12 or newer, and [Docker Desktop](https://www.docker.com/products/docker-desktop/), open and showing **Engine running**.
 
 ```powershell
 docker compose up -d db              # Postgres + pgvector on port 5433
@@ -35,18 +35,18 @@ python -m venv .venv
 copy .env.example .env               # add GEMINI_API_KEY for AI scoring
 .\.venv\Scripts\python -m alembic upgrade head   # create/update the tables
 .\.venv\Scripts\python -m app.create_user   # create your first HR account
+cd frontend; npm install; npm run build; cd ..   # build the React app
 .\run.ps1                            # http://localhost:8000
 ```
 
-**New React frontend (in progress):** needs [Node.js](https://nodejs.org). Keep the backend running, then in a second terminal:
+After the first time, only the `docker compose` and `run.ps1` lines are needed. After pulling new code, also repeat the `pip install`, `alembic` and frontend lines.
+
+**Changing the frontend?** Port 8000 shows the last build. To see edits as you save, keep the backend running, and in a second terminal:
 
 ```powershell
 cd frontend
-npm install                          # first time only
 npm run dev                          # http://localhost:5173
 ```
-
-Pages that haven't moved yet link to the current version on port 8000.
 
 Data is stored in Postgres, in a Docker volume. Uploaded resumes go to `data/resumes/`.
 
@@ -54,30 +54,35 @@ Data is stored in Postgres, in a Docker volume. Uploaded resumes go to `data/res
 
 ## Deploy to Render
 
-> **Not updated for Postgres yet** (Phase 0f in `CLAUDE.md`). Don't deploy this version until `render.yaml` sets a `DATABASE_URL` and runs the migrations.
+The app runs on Render and its Postgres database on [Neon](https://neon.com). `render.yaml` builds the React app, updates the database tables, and starts the server.
 
-`render.yaml` sets up a web service with a **1 GB persistent disk** at `/var/data`, which holds the database and resumes. The Starter plan costs about $7/month plus about $0.25/month for the disk. The free plan can't be used because it has no disk, so all data would be lost on every restart.
+It needs Render's Starter plan (about $7/month, plus about $0.25/month for the 1 GB disk). The free plan has no disk, so uploaded resumes would be lost on every restart. Neon's free plan is enough to start with. Don't use Render's free Postgres: it expires after 30 days.
 
-1. **Install Git:** https://git-scm.com/download/win
-2. **Create a private GitHub repository** (e.g. `beyond-hire`). Keep it **private**.
-3. **Push this folder** (`.gitignore` already leaves out `.env`, `data/` and `.venv/`, so no keys or candidate data are uploaded):
-   ```powershell
-   git init
-   git add .
-   git commit -m "Beyond Hire"
-   git branch -M main
-   git remote add origin https://github.com/<you>/beyond-hire.git
-   git push -u origin main
-   ```
-4. **Create the service:** in Render, go to **New → Blueprint**, connect GitHub and pick the repo. Render reads `render.yaml` and asks for:
+1. **Create the database:** on Neon, create a project in the **Singapore** region. Copy its connection string with **connection pooling turned off** (the address must not contain `-pooler`). It contains a password, so keep it secret.
+2. **Push this repo to GitHub.** Keep it **private**. `.gitignore` already leaves out `.env`, `data/` and `.venv/`, so no keys or candidate data are uploaded.
+3. **Create the service:** in Render, go to **New → Blueprint**, connect GitHub and pick the repo. Render reads `render.yaml` and asks for:
+   - `DATABASE_URL`: the Neon connection string
    - `GEMINI_API_KEY`: your Gemini key
    - `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`: the first HR admin, created automatically on first start
-5. **Sign in:** once it's live, open `https://beyond-hire-xxxx.onrender.com`, sign in as the admin, and add your team under **Team & access**.
+4. **Sign in:** once it's live, open `https://beyond-hire-xxxx.onrender.com`, sign in as the admin, and add your team under **Team & access**.
 
-**Later updates:** every `git push` to `main` redeploys automatically. Data on the disk is kept between deploys.
-**Backups:** in Render, go to the service, then **Disks**, then **Snapshots**. Render takes daily snapshots of paid disks.
+**Already running the old SQLite version on Render?** Do this before pushing the new version to `main`:
+1. Add `DATABASE_URL` yourself under the service's **Environment** tab. Render only asks for new values when a Blueprint is first created.
+2. Ask people not to use the app until you finish, so nothing new is missed.
+3. Download `/var/data/beyond_hire.db` from the service's disk to your computer. Keep it out of git: it holds candidate data.
+4. Copy it into Neon from your computer. This has to happen before the new version first starts, because the copy needs an empty database:
+   ```powershell
+   $env:DATABASE_URL = "<Neon connection string>"
+   .\.venv\Scripts\python -m alembic upgrade head
+   .\.venv\Scripts\python -m scripts.sqlite_to_postgres path\to\downloaded.db
+   Remove-Item Env:DATABASE_URL
+   ```
+   Uploaded resumes are already on the disk and stay where they are.
+
+**Later updates:** every `git push` to `main` redeploys automatically. The database and the disk are kept between deploys.
+**Backups:** Render takes daily snapshots of the disk, which holds the resumes (service → **Disks**). The database is backed up separately, on Neon.
 **Custom domain** (e.g. `hire.beyond-alliance.com`): in Render, go to the service, then **Settings**, then **Custom Domains**, and add a CNAME record in your DNS.
 
 ## Notes
 - Resume links in a sheet must be Google Drive files shared as *Anyone with the link*. Drive OAuth from the original project is not included.
-- The look is controlled by the CSS variables at the top of `static/css/beyond.css`.
+- The look is controlled by the theme values at the top of `frontend/src/index.css`.

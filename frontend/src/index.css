@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* The Beyond look, moved from static/css/beyond.css. Change these to re-skin the app.
+/* The Beyond look. Change these to re-skin the app.
    Each --color-NAME here becomes Tailwind classes such as bg-NAME, text-NAME and border-NAME. */
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
