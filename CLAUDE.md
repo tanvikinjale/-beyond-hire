@@ -104,11 +104,11 @@ Do this in small steps. The app must work at the end of every step.
 - **Done when:** moving a candidate to Shortlisted shows an interview kit on their page, and the inbox page works with a test action.
 
 ### Phase 2: Supervisor with saved progress
-- [ ] Add `langgraph` and `langgraph-checkpoint-postgres` to `requirements.txt`.
-- [ ] `app/agents/graph.py`: rebuild the ranking flow as graph nodes: read sheets → extract → semantic screen → AI review (parallel) → fairness check → score → save → propose next actions. Reuse the functions already in `ranker.py`, `scoring.py` and `extract.py`. Don't copy-paste them.
-- [ ] Save progress (checkpoints) in Postgres with the LangGraph Postgres saver, so a run continues after a server restart. Today `JOBS` lives only in memory.
-- [ ] Keep the current progress UI (the Resume Ranker page's stages and logs) working with the new flow.
-- [ ] Add limits: a maximum number of steps and a maximum number of AI calls per run, so nothing loops forever or burns quota.
+- [x] Add `langgraph` and `langgraph-checkpoint-postgres` to `requirements.txt`.
+- [ ] (done except the fairness check, which comes with Phase 3, and "propose next actions") `app/agents/graph.py`: rebuild the ranking flow as graph nodes: read sheets → extract → semantic screen → AI review (parallel) → fairness check → score → save → propose next actions. Reuse the functions already in `ranker.py`, `scoring.py` and `extract.py`. Don't copy-paste them.
+- [x] Save progress (checkpoints) in Postgres with the LangGraph Postgres saver, so a run continues after a server restart.
+- [x] Keep the current progress UI (the Resume Ranker page's stages and logs) working with the new flow.
+- [x] Add limits: a maximum number of steps and a maximum number of AI calls per run, so nothing loops forever or burns quota.
 - **Done when:** a ranking run produces the same results as before, and stopping the server mid-run then starting it again finishes the run.
 
 ### Phase 3: Fairness agent
@@ -135,4 +135,5 @@ Do this in small steps. The app must work at the end of every step.
 
 ## Current status
 - Phase 0: the code is done and merged into `main`. The app isn't deployed yet. To go live: create the Neon database, then follow "Deploy to Render" in `README.md`. Once it is live, every push to `main` redeploys it.
-- Phase 1: done and merged into `main`. The approval inbox is done (try it with `python -m scripts.add_test_action`). A new kind of action needs an entry in both `app/agents/actions.py` and `frontend/src/components/inbox/actionTypes.jsx`. The interview kit agent is done, with a Create / Regenerate button on the candidate page. Every stage change goes through `pipeline.move()` in `app/pipeline.py`, which also starts a kit in the background when someone is shortlisted. Next: Phase 2, on branch `phase-2-supervisor`.   <!-- update this line as phases finish -->
+- Phase 1: done and merged into `main`. The approval inbox is done (try it with `python -m scripts.add_test_action`). A new kind of action needs an entry in both `app/agents/actions.py` and `frontend/src/components/inbox/actionTypes.jsx`. The interview kit agent is done, with a Create / Regenerate button on the candidate page. Every stage change goes through `pipeline.move()` in `app/pipeline.py`, which also starts a kit in the background when someone is shortlisted.
+- Phase 2: done and merged into `main`. The ranking now runs as a LangGraph workflow: the steps are in `app/ranker.py`, and their order is in `app/agents/graph.py`. `app/agents/ranking_runs.py` starts runs, saves their progress, continues unfinished ones when the server starts, and deletes the saved progress when a run ends. LangGraph's `checkpoint*` tables come from our migration, not from its `setup()`. If you upgrade `langgraph-checkpoint-postgres`, check whether its `MIGRATIONS` list grew. Limits per run: `MAX_ROUNDS` steps (`graph.py`) and `MAX_AI_CALLS` Gemini requests (`.env`). Every new Gemini call in a run must pass `before_call=job.count_ai_call`. Next: Phase 3, on branch `phase-3-fairness`.   <!-- update this line as phases finish -->

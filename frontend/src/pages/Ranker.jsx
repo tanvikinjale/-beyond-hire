@@ -72,7 +72,7 @@ function RankingJob({ opening, config, onFinished }) {
   const start = useStartRanking(opening.id);
   const { data: job, error } = useJob(jobId);
 
-  const lost = error?.status === 404; // the server restarted, and it keeps running jobs only in memory
+  const lost = error?.status === 404; // it failed, and the server has restarted since
   const running = start.isPending || Boolean(jobId && !lost && (!job || job.status === "running"));
 
   const onEnd = useEffectEvent(() => {
@@ -80,7 +80,7 @@ function RankingJob({ opening, config, onFinished }) {
     if (lost) {
       setJobId(null);
       setOpen(false);
-      toast("The ranking was interrupted by a server restart. Please run it again.", true);
+      toast("The ranking stopped before it finished. Please run it again.", true);
     } else if (job.status === "error") {
       toast(job.error, true); // the files stay in the form, ready to try again
     } else {

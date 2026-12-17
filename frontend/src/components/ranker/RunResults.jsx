@@ -4,6 +4,7 @@ import { useRunCandidates } from "../../hooks/useRanker.js";
 import { resumeUrl } from "../../lib/resume.js";
 import ScoreRing from "../ScoreRing.jsx";
 import { Button, Card, EmptyState, Pill, StatTiles, Tag, td, tr } from "../ui.jsx";
+import { plural } from "../../lib/format.js";
 
 /** What one ranking run found. stats is the run's summary, saved when it finished. */
 export default function RunResults({ openingId, runId, stats = {} }) {
@@ -24,7 +25,7 @@ export default function RunResults({ openingId, runId, stats = {} }) {
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs text-ink-3">Scored by {stats.model ?? "—"} · semantic: {stats.embedding ?? "—"}</div>
+        <div className="text-xs text-ink-3">Scored by {stats.model ?? "—"} · semantic: {stats.embedding ?? "—"}{stats.ai_calls > 0 && ` · ${plural(stats.ai_calls, "AI call")}`}</div>
         <div className="flex flex-wrap gap-2">
           <Button as="a" href={`/api/openings/${openingId}/export?run=${encodeURIComponent(runId)}`} download>⤓ Download Excel</Button>
           <Button as={Link} to={`/openings/${openingId}#cands`}>Manage in pipeline →</Button>
