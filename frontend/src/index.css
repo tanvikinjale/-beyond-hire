@@ -42,6 +42,7 @@
 
 @layer base {
   :root { color-scheme: dark; }
+  * { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.15) transparent; }
   body {
     @apply min-h-screen bg-canvas font-sans text-sm text-ink antialiased;
     background-image:

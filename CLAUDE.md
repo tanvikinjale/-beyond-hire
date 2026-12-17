@@ -133,4 +133,4 @@ Do this in small steps. The app must work at the end of every step.
 - [ ] Put the eval results table and an architecture diagram in `README.md`.
 
 ## Current status
-- Phase 0: in progress. 0a to 0d done (the app runs on Postgres locally). 0e in progress: project setup, Login and the shared layout (top bar, sidebar, password dialog) are done. Next page: Openings. Don't push to `main` until 0f: Render has no Postgres yet.   <!-- update this line as phases finish -->
+- Phase 0: in progress. 0a to 0d done (the app runs on Postgres locally). 0e in progress: project setup, shared layout, Login and Openings are done. Next page: Opening (3 tabs). Old `static/` pages stay until 0f, because port 8000 still serves them. Don't push to `main` until 0f: Render has no Postgres yet.   <!-- update this line as phases finish -->

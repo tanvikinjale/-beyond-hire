@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { useAuth } from "../hooks/useAuth.jsx";
+import Dialog from "./Dialog.jsx";
 import { useToast } from "./Toast.jsx";
 import { Button, ErrorBox, Field } from "./ui.jsx";
 
@@ -8,17 +9,8 @@ import { Button, ErrorBox, Field } from "./ui.jsx";
 export default function PasswordDialog({ forced = false, onClose }) {
   const { changePassword } = useAuth();
   const toast = useToast();
-  const dialog = useRef(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-
-  // showModal() makes the browser block the page behind and keep the keyboard inside the dialog
-  useEffect(() => {
-    const el = dialog.current;
-    el.showModal();
-    el.querySelector("input").focus(); // otherwise the browser picks the close button
-    return () => el.close();
-  }, []);
 
   async function submit(event) {
     event.preventDefault();
@@ -29,7 +21,7 @@ export default function PasswordDialog({ forced = false, onClose }) {
     try {
       await changePassword(form.get("current"), form.get("new"));
       toast("Password updated");
-      onClose?.();
+      onClose();
     } catch (e) {
       setError(e.message);
       setSaving(false);
@@ -37,21 +29,8 @@ export default function PasswordDialog({ forced = false, onClose }) {
   }
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="password-title"
-      onCancel={(e) => {
-        e.preventDefault(); // Escape key
-        if (!forced) onClose();
-      }}
-      onKeyDown={(e) => forced && e.key === "Escape" && e.preventDefault()}
-      className="mx-auto mt-12 w-[min(440px,calc(100%-32px))] rounded-card border border-line bg-panel text-ink backdrop:bg-canvas/70 backdrop:backdrop-blur-[6px]"
-    >
-      <div className="flex min-h-[63px] items-center justify-between border-b border-line px-[22px] py-3">
-        <h2 id="password-title" className="text-[15px] font-semibold">{forced ? "Set a new password" : "Change password"}</h2>
-        {!forced && <Button kind="ghost" onClick={onClose} aria-label="Close">✕</Button>}
-      </div>
-      <form onSubmit={submit} className="px-[22px] py-[18px]">
+    <Dialog title={forced ? "Set a new password" : "Change password"} onClose={forced ? undefined : onClose}>
+      <form onSubmit={submit}>
         {forced && (
           <p className="mb-4 rounded-[14px] border border-warn/20 bg-warn-soft px-4 py-[11px] text-[13px] text-[#fde68a]">
             Your password was set by an admin. Choose your own password to continue.
@@ -66,6 +45,6 @@ export default function PasswordDialog({ forced = false, onClose }) {
           <Button type="submit" kind="primary" disabled={saving}>{saving ? "Saving…" : "Save password"}</Button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   );
 }
