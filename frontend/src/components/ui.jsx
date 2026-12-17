@@ -1,6 +1,8 @@
 // Small building blocks shared by every page.
 import { useId } from "react";
 
+import { initials } from "../lib/format.js";
+
 const BUTTON_KINDS = {
   default: "border-line-2 bg-glass-2 text-ink hover:bg-white/10 hover:text-white",
   primary: "border-transparent bg-brand text-white shadow-brand hover:bg-brand-600",
@@ -105,6 +107,30 @@ export function ErrorBox({ children }) {
 /** A yellow "please note" box. */
 export const Notice = ({ children }) => (
   <p className="mb-4 rounded-[14px] border border-warn/20 bg-warn-soft px-4 py-[11px] text-[13px] text-[#fde68a]">{children}</p>
+);
+
+/** Initials in a circle. Interviewers are purple, HR is teal. */
+export const Avatar = ({ name, role }) => (
+  <div
+    aria-hidden="true"
+    className={`grid size-[34px] flex-none place-items-center rounded-full border border-white/15 bg-linear-135 text-xs font-bold text-white ${
+      role === "Interviewer" ? "from-[#8b5cf6] to-brand" : "from-brand to-teal"
+    }`}
+  >
+    {initials(name)}
+  </div>
+);
+
+/** A row of big numbers: tiles={[["Interviewers", 4], ...]} */
+export const StatTiles = ({ tiles }) => (
+  <dl className="mb-[18px] grid grid-cols-2 gap-3.5 min-[901px]:grid-cols-4">
+    {tiles.map(([label, value]) => (
+      <Card key={label} className="px-5 py-[18px]">
+        <dt className={eyebrow}>{label}</dt>
+        <dd className="mt-1.5 text-[34px] font-light leading-normal tracking-[-.03em]">{value}</dd>
+      </Card>
+    ))}
+  </dl>
 );
 
 const STATUS_KINDS = { Open: "green", "On hold": "amber" };

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useRunCandidates } from "../../hooks/useRanker.js";
 import { resumeUrl } from "../../lib/resume.js";
 import ScoreRing from "../ScoreRing.jsx";
-import { Button, Card, EmptyState, eyebrow, Pill, Tag, td, tr } from "../ui.jsx";
+import { Button, Card, EmptyState, Pill, StatTiles, Tag, td, tr } from "../ui.jsx";
 
 /** What one ranking run found. stats is the run's summary, saved when it finished. */
 export default function RunResults({ openingId, runId, stats = {} }) {
@@ -30,14 +30,7 @@ export default function RunResults({ openingId, runId, stats = {} }) {
           <Button as={Link} to={`/openings/${openingId}#cands`}>Manage in pipeline →</Button>
         </div>
       </div>
-      <dl className="mb-[18px] grid grid-cols-2 gap-3.5 min-[901px]:grid-cols-4">
-        {tiles.map(([label, value]) => (
-          <Card key={label} className="px-5 py-[18px]">
-            <dt className={eyebrow}>{label}</dt>
-            <dd className="mt-1.5 text-[34px] font-light leading-normal tracking-[-.03em]">{value}</dd>
-          </Card>
-        ))}
-      </dl>
+      <StatTiles tiles={tiles} />
       <div className="grid gap-3">
         {top.map((c) => <ResultCard key={c.id} candidate={c} />)}
         {more.length > 0 && (

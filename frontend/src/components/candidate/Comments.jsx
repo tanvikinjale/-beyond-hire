@@ -2,21 +2,10 @@ import { useState } from "react";
 
 import { useAuth } from "../../hooks/useAuth.jsx";
 import { useAddComment, useDeleteComment } from "../../hooks/useCandidate.js";
-import { formatDateTime, initials } from "../../lib/format.js";
+import { formatDateTime } from "../../lib/format.js";
 import ConfirmDialog from "../ConfirmDialog.jsx";
 import { useToast } from "../Toast.jsx";
-import { Button, control, Panel, Pill } from "../ui.jsx";
-
-const Avatar = ({ name, role }) => (
-  <div
-    aria-hidden="true"
-    className={`grid size-[34px] flex-none place-items-center rounded-full border border-white/15 bg-linear-135 text-xs font-bold text-white ${
-      role === "Interviewer" ? "from-[#8b5cf6] to-brand" : "from-brand to-teal"
-    }`}
-  >
-    {initials(name)}
-  </div>
-);
+import { Avatar, Button, control, Panel, Pill } from "../ui.jsx";
 
 export default function Comments({ candidate }) {
   const { user, isHR } = useAuth();
