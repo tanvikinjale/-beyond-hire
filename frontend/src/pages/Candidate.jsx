@@ -4,11 +4,10 @@ import Comments from "../components/candidate/Comments.jsx";
 import HiringProgress from "../components/candidate/HiringProgress.jsx";
 import ScorePanel from "../components/candidate/ScorePanel.jsx";
 import Timeline from "../components/candidate/Timeline.jsx";
-import { Button, DetailsList, PageLoading, Panel, Pill } from "../components/ui.jsx";
+import { Button, DetailsList, PageLoading, Panel, Pill, StagePill } from "../components/ui.jsx";
 import { useCandidate } from "../hooks/useCandidate.js";
 import { formatDate } from "../lib/format.js";
 import { resumeUrl } from "../lib/resume.js";
-import { STAGE_COLORS } from "../lib/stages.js";
 import NotFound from "./NotFound.jsx";
 
 // The key makes React start fresh for each candidate, so a half-written comment never lands on the wrong person
@@ -72,12 +71,3 @@ function Header({ candidate: c }) {
     </div>
   );
 }
-
-const StagePill = ({ stage }) => (
-  <span
-    style={{ "--c": STAGE_COLORS[stage] }}
-    className="rounded-full border border-[color-mix(in_srgb,var(--c)_30%,transparent)] bg-[color-mix(in_srgb,var(--c)_18%,transparent)] px-2.5 py-[3px] text-[11.5px] font-semibold text-[color-mix(in_srgb,var(--c)_70%,white)]"
-  >
-    {stage}
-  </span>
-);

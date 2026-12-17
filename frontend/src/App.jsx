@@ -2,6 +2,7 @@ import { Route, Routes } from "react-router";
 
 import Layout from "./components/Layout.jsx";
 import Candidate from "./pages/Candidate.jsx";
+import Inbox from "./pages/Inbox.jsx";
 import Login from "./pages/Login.jsx";
 import NotFound from "./pages/NotFound.jsx";
 import Opening from "./pages/Opening.jsx";
@@ -19,6 +20,7 @@ export default function App() {
         <Route path="/openings/:id" element={<Opening />} />
         <Route path="/openings/:id/ranker" element={<Ranker />} />
         <Route path="/candidates/:id" element={<Candidate />} />
+        <Route path="/inbox" element={<Inbox />} />
         <Route path="/team" element={<Team />} />
         <Route path="*" element={<NotFound />} />
       </Route>

@@ -4,7 +4,6 @@ An agent calls propose(). Nothing else happens until HR calls approve() or rejec
 
 To add a kind of action: write its payload model, write a function that carries it out, and add both to ACTIONS.
 """
-import json
 import logging
 from typing import Literal
 
@@ -85,9 +84,11 @@ def approve(s, action_id, approver, edited=None):
     if not action:
         return None
     payload = _check(action.action_type, action.payload if edited is None else edited)
-    if payload.model_dump() != action.payload:
-        action.note = f"Edited before approval. The agent suggested: {json.dumps(action.payload, ensure_ascii=False)}"
-        action.payload = payload.model_dump()
+    new = payload.model_dump()
+    changed = [f'{k} was "{v}"' if v else f"{k} was empty" for k, v in action.payload.items() if new[k] != v]
+    if changed:
+        action.note = f"Edited before approval: {', '.join(changed)}"
+        action.payload = new
     action.decided_by, action.decided_at = approver, now()
     try:
         with s.begin_nested():  # if it fails halfway, undo its changes but still save that it failed
