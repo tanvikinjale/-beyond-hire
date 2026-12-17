@@ -37,6 +37,53 @@ Internal hiring system for Beyond, used by HR and interviewers.
 - New people get a temporary password and must choose their own when they first sign in.
 - Sessions last 14 days. Repeated failed sign-ins lock that account out for 15 minutes.
 
+## How it works
+
+**The whole app.** Agents only suggest. Emails and interviews wait in the inbox until HR approves them.
+
+```mermaid
+flowchart TB
+    people["HR and interviewers"] --> react["React app"]
+    assistant["AI assistant, such as Claude"] -->|"read-only, needs a token"| mcp["MCP server /mcp"]
+
+    subgraph server["FastAPI server"]
+        api["JSON API: sign-in and roles"]
+        ranking["Resume ranking (LangGraph)"]
+        agents["Agents: interview kit, scheduler, outreach, debrief"]
+        inbox{{"Approval inbox: HR decides"}}
+        mcp
+    end
+
+    react --> api
+    api --> ranking
+    api --> agents
+    ranking -->|"large fairness gap"| inbox
+    agents -->|"interview times, emails"| inbox
+
+    server <--> db[("Postgres: data, saved progress, history")]
+    ranking -.-> gemini["Google Gemini (local fallback without a key)"]
+    agents -.-> gemini
+```
+
+The scheduler uses fixed rules, not AI. Interview kits and debriefs change nothing about a candidate, so they appear on the candidate's
+page without approval.
+
+**One ranking.** Progress is saved after every step, so a ranking continues after a server restart.
+
+```mermaid
+flowchart TB
+    files["Sheet and resumes"] --> extract["Read the text, then hide name, contact details, gender words and college"]
+    extract --> semantic["Stage A: compare meaning with the job description"]
+    semantic -->|"best matches"| review["Stage B: AI reviews, several at once"]
+    reasons["HR's reasons from earlier decisions"] -.->|"at most 10 points"| review
+    review --> score["Final score: 60% AI review, 25% semantic, 15% academics"]
+    score -->|"top picks"| fairness["Fairness check: score again with the hidden details"]
+    fairness --> save["Save the ranking, shortlist the top picks scoring 50 or more"]
+    fairness -->|"more than 10 points apart"| inbox{{"Approval inbox"}}
+    save --> kit["Interview kit and draft invite for each shortlisted candidate"]
+    kit -->|"draft invite"| inbox
+```
+
 ## How good is the scoring?
 Tested on 36 made-up resumes for one job, with the app's real scoring code ([details and limits](eval/README.md)):
 
