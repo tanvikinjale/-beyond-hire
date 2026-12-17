@@ -42,6 +42,15 @@ export function useCreateKit(candidateId) {
   });
 }
 
+/** Ask the debrief agent to sum up the comments. */
+export function useCreateDebrief(candidateId) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api(`/api/candidates/${candidateId}/debrief`, { method: "POST" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(candidateId) }),
+  });
+}
+
 /** Ask the scheduler agent to put three possible interview times in the inbox. */
 export function useSuggestTimes(candidateId) {
   const queryClient = useQueryClient();

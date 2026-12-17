@@ -16,7 +16,7 @@ from sqlalchemy.exc import DataError
 from starlette.concurrency import run_in_threadpool
 
 from . import auth, config, pipeline, ranker, scoring
-from .agents import actions, interview_kit, outreach, ranking_runs, scheduler
+from .agents import actions, debrief, interview_kit, outreach, ranking_runs, scheduler
 from .auth import current_user, require_hr
 from .database import add_event, candidate_out, check_ready, now, session_scope
 from .extract import extract_bytes, clean
@@ -403,6 +403,7 @@ def candidate_detail(cid: int):
             select(Comment).where(Comment.candidate_id == cid).order_by(Comment.created_at.desc(), Comment.id.desc()))]
         kit = interview_kit.latest(s, cid)
         c["interview_kit"] = kit.to_dict() if kit else None
+        c["debrief"] = debrief.current(s, cid, [m["id"] for m in c["comments"]])
         c["interviews"] = _interviews(s, cid)
         c["times_suggested"] = scheduler.has_pending(s, cid)
         c["emails"] = [e.to_dict() for e in s.scalars(select(Email).where(Email.candidate_id == cid).order_by(Email.id.desc()))]
@@ -440,6 +441,17 @@ def suggest_interview_times(cid: int, u=Depends(require_hr)):
             return action.to_dict()
     except scheduler.CannotSuggest as e:
         raise HTTPException(400, str(e))
+
+
+@app.post("/api/candidates/{cid}/debrief")
+def create_debrief(cid: int, u=Depends(require_hr)):
+    """Sum up the comments about this candidate. With Gemini this can take up to a minute."""
+    try:
+        if not debrief.create(cid, u["name"]):
+            raise HTTPException(404, "Candidate not found")
+    except debrief.NoComments:
+        raise HTTPException(400, "There are no comments to sum up yet")
+    return {"ok": True}
 
 
 @app.post("/api/candidates/{cid}/email-draft")

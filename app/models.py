@@ -247,6 +247,24 @@ class Email(Base):
     created_at: Mapped[Optional[str]]
 
 
+class Debrief(Base):
+    """The interviewers' comments, summed up. The newest is the one in use; older ones are kept. See app/agents/debrief.py."""
+    __tablename__ = "debriefs"
+    __table_args__ = (Index("ix_debriefs_cand", "candidate_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
+    points_for: Mapped[Any] = mapped_column(JSONB)  # [{"point", "comment_ids"}, ...], and the same for the next two
+    points_against: Mapped[Any] = mapped_column(JSONB)
+    disagreements: Mapped[Any] = mapped_column(JSONB)
+    suggestion: Mapped[Optional[str]]  # advance, more_info or reject. Empty without AI.
+    reason: Mapped[Optional[str]]
+    comment_ids: Mapped[Any] = mapped_column(JSONB)  # every comment that was read
+    engine: Mapped[str]  # the Gemini model that wrote it, or "template"
+    created_by: Mapped[Optional[str]]
+    created_at: Mapped[Optional[str]]
+
+
 class CacheEntry(Base):
     """Saved AI results, so the same resume is never paid for twice."""
     __tablename__ = "cache"
