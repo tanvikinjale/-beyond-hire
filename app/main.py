@@ -15,7 +15,7 @@ from sqlalchemy.exc import DataError
 from starlette.concurrency import run_in_threadpool
 
 from . import auth, config, pipeline, ranker, scoring
-from .agents import actions, interview_kit
+from .agents import actions, graph, interview_kit
 from .auth import current_user, require_hr
 from .database import candidate_out, check_ready, now, session_scope
 from .extract import extract_bytes, clean
@@ -495,7 +495,7 @@ async def rank(oid: int,
     resumes = [await _save(f, run_dir, config.RESUME_EXTS) for f in resume_files]
     top_k = max(1, min(int(top_k), 50))
     shortlist = max(1, min(int(shortlist), 200))
-    job = ranker.start(oid, jd, o["skills"], sheets, resumes, run_dir, top_k, shortlist, (w_llm, w_embed, w_academic), speed)
+    job = graph.start(oid, jd, o["skills"], sheets, resumes, run_dir, top_k, shortlist, (w_llm, w_embed, w_academic), speed)
     return {"job_id": job.id}
 
 
