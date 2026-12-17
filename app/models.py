@@ -232,6 +232,21 @@ class CalendarEvent(Base):
     title: Mapped[str]
 
 
+class Email(Base):
+    """An email HR approved. Nothing is really sent yet: this table is the whole "send"."""
+    __tablename__ = "emails"
+    __table_args__ = (Index("ix_emails_cand", "candidate_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
+    kind: Mapped[str]  # one of outreach.KINDS
+    to_address: Mapped[str]
+    subject: Mapped[str]
+    body: Mapped[str]
+    approved_by: Mapped[Optional[str]]
+    created_at: Mapped[Optional[str]]
+
+
 class CacheEntry(Base):
     """Saved AI results, so the same resume is never paid for twice."""
     __tablename__ = "cache"

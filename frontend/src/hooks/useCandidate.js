@@ -10,8 +10,8 @@ export const useCandidate = (id) =>
   useQuery({
     queryKey: key(id),
     queryFn: () => api(`/api/candidates/${id}`),
-    // While an interview kit is being written in the background, look every 3 seconds whether it's ready
-    refetchInterval: ({ state }) => (state.data?.interview_kit_pending ? 3000 : false),
+    // While an agent is writing something in the background, look every 3 seconds whether it's ready
+    refetchInterval: ({ state }) => (state.data?.interview_kit_pending || state.data?.outreach.writing ? 3000 : false),
   });
 
 /** Move a candidate: mutate({ stage: "Interview", note: "optional reason" }). */
@@ -48,6 +48,15 @@ export function useSuggestTimes(candidateId) {
   return useMutation({
     mutationFn: () => api(`/api/candidates/${candidateId}/interview-times`, { method: "POST" }),
     // Also after an error: it may mean someone else has just done it
+    onSettled: () => Promise.all([key(candidateId), ["inbox"]].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+  });
+}
+
+/** Ask the outreach agent for a draft email. It goes to the inbox. */
+export function useDraftEmail(candidateId) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api(`/api/candidates/${candidateId}/email-draft`, { method: "POST" }),
     onSettled: () => Promise.all([key(candidateId), ["inbox"]].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   });
 }

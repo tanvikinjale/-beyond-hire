@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { EMAIL_KINDS } from "../../lib/emails.js";
 import { formatDateTime } from "../../lib/format.js";
 import { STAGES } from "../../lib/stages.js";
 import { Field, StagePill } from "../ui.jsx";
@@ -30,6 +31,7 @@ const formatSlot = (iso) => `${new Date(iso).toLocaleDateString(undefined, { wee
  * How each kind of suggestion looks in the inbox. Add an entry here for every kind in app/agents/actions.py.
  *   Title       one line saying what will happen. "who" is the candidate's name, as a link.
  *   EditFields  form fields HR can change. Their names must match the payload.
+ *   Preview     optional: more to read before deciding, shown while the suggestion is waiting.
  *   reviewOnly  optional: HR only confirms having looked at it, and nothing is carried out.
  *   toPayload   optional: turns the form's fields into payload fields, when their names don't match.
  *   labels      optional: other words for the buttons. approve or reject: null leaves that button out.
@@ -70,5 +72,25 @@ export const ACTION_TYPES = {
     EditFields: TimeFields,
     toPayload: ({ slot, other, note }) => ({ start: slot === "other" ? new Date(other).toISOString() : slot, note }),
     labels: { approve: null, edit: "Choose a time", editTitle: "Book an interview", editSubmit: "Book interview", done: "Interview booked" },
+  },
+  send_email: {
+    Title: ({ action, who }) => <>Send {who} the {EMAIL_KINDS[action.payload.kind]}</>,
+    Preview: ({ payload }) => (
+      <div className="mt-3 rounded-[10px] border border-line bg-white/3 px-4 py-3 text-[13.5px] leading-relaxed text-ink-2">
+        <p>
+          <span className="text-ink-3">To:</span> {payload.to || <b className="text-warn">No email address. Click Edit to add one.</b>}
+          <br /><span className="text-ink-3">Subject:</span> <b className="text-ink">{payload.subject}</b>
+        </p>
+        <p className="mt-2.5 whitespace-pre-line border-t border-line pt-2.5">{payload.body}</p>
+      </div>
+    ),
+    EditFields: ({ payload }) => (
+      <>
+        <Field label="To" name="to" type="email" required maxLength={320} defaultValue={payload.to} />
+        <Field label="Subject" name="subject" required maxLength={200} defaultValue={payload.subject} />
+        <Field label="Message" name="body" as="textarea" rows={12} required maxLength={5000} defaultValue={payload.body} />
+      </>
+    ),
+    labels: { editTitle: "Edit email", done: "Approved and saved. Test mode: not really sent" },
   },
 };

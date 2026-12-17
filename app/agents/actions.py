@@ -5,16 +5,17 @@ An agent calls propose(). Nothing else happens until HR calls approve() or rejec
 To add a kind of action: write its payload model, write a function that carries it out, and add both to ACTIONS.
 """
 import logging
+import re
 from datetime import datetime, timedelta, timezone
-from typing import List, Literal
+from typing import List, Literal, Optional
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
 from .. import pipeline
-from ..database import add_event, now
-from ..models import STAGES, AgentAction, CalendarEvent, Candidate, FairnessCheck, Interview, User
-from . import scheduler
+from ..database import add_event, now, run_after_commit
+from ..models import STAGES, AgentAction, CalendarEvent, Candidate, Email, FairnessCheck, Interview, User
+from . import outreach, scheduler
 
 log = logging.getLogger(__name__)
 
@@ -111,6 +112,37 @@ def schedule_interview(s, action, payload, approver):
     booked = f"Interview booked for {scheduler.when(payload.start, payload.minutes)} with {', '.join(p.name for p in people)}"
     add_event(s, c.id, "agent", None, None, action.agent,
               " · ".join(filter(None, [booked, payload.note.strip(), f"Approved by {approver}"])))
+    run_after_commit(s, lambda: outreach.draft_in_background(action.candidate_id, outreach.CONFIRMATION))
+
+
+class SendEmail(Payload):
+    kind: Literal[outreach.KINDS]
+    interview_id: Optional[int] = None
+    to: str = Field(max_length=320)  # empty when the resume had no address: HR adds it
+    subject: str = Field(min_length=1, max_length=200, pattern=r"^[^\r\n]+$")  # a line break could add hidden recipients
+    body: str = Field(min_length=1, max_length=5000)
+
+    def describe_change(self, field, old):
+        if field in ("subject", "body"):
+            return "the message changed" if field == "body" else "the subject changed"
+        return super().describe_change(field, old)
+
+
+EMAIL_ADDRESS = re.compile(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+")
+
+
+def send_email(s, action, payload, approver):
+    """For now "sending" only saves the email. A real email service would be called from here."""
+    c = s.get(Candidate, action.candidate_id, with_for_update=True)
+    if outdated := outreach.why_outdated(s, c, payload.kind, payload.interview_id):
+        raise ActionError(f"{outdated}, so this email wasn't sent")
+    to = payload.to.strip()
+    if not EMAIL_ADDRESS.fullmatch(to):
+        raise ChooseAgain("Enter one valid email address for the candidate" if to else "There's no email address. Click Edit to add one.")
+    s.add(Email(candidate_id=c.id, kind=payload.kind, to_address=to, subject=payload.subject, body=payload.body,
+                approved_by=approver, created_at=now()))
+    add_event(s, c.id, "agent", None, None, action.agent,
+              f"Email to {to}: \"{payload.subject}\" · Approved by {approver} · Test mode, not really sent")
 
 
 # action type -> (what its payload must look like, the function that carries it out)
@@ -118,6 +150,7 @@ ACTIONS = {
     "change_stage": (ChangeStage, change_stage),
     "review_fairness": (ReviewFairness, review_fairness),
     "schedule_interview": (ScheduleInterview, schedule_interview),
+    "send_email": (SendEmail, send_email),
 }
 
 

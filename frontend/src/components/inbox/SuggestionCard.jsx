@@ -21,7 +21,7 @@ export default function SuggestionCard({ action }) {
   const toast = useToast();
   const decide = useDecide();
   const [dialog, setDialog] = useState(null); // "edit", "reject" or null
-  const { EditFields, toPayload = (fields) => fields, labels: ownLabels } = ACTION_TYPES[action.action_type];
+  const { EditFields, Preview, toPayload = (fields) => fields, labels: ownLabels } = ACTION_TYPES[action.action_type];
   const labels = { ...LABELS, ...ownLabels };
 
   async function approve(payload) {
@@ -45,6 +45,7 @@ export default function SuggestionCard({ action }) {
         <div className="text-[15px] leading-7 text-ink-2"><SuggestionTitle action={action} /></div>
         {action.reason && <p className="mt-1.5 text-[13.5px] text-ink-2"><span className="text-ink-3">Why:</span> {action.reason}</p>}
         {action.payload.note && <p className="mt-1.5 text-[13.5px] text-ink-2"><span className="text-ink-3">Note:</span> {action.payload.note}</p>}
+        {Preview && <Preview payload={action.payload} />}
       </div>
       <div className="flex gap-2">
         {labels.approve && <Button kind="primary" disabled={decide.isPending} onClick={() => approve().catch((e) => toast(e.message, true))}>{labels.approve}</Button>}

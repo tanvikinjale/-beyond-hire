@@ -16,11 +16,11 @@ from sqlalchemy.exc import DataError
 from starlette.concurrency import run_in_threadpool
 
 from . import auth, config, pipeline, ranker, scoring
-from .agents import actions, interview_kit, ranking_runs, scheduler
+from .agents import actions, interview_kit, outreach, ranking_runs, scheduler
 from .auth import current_user, require_hr
 from .database import add_event, candidate_out, check_ready, now, session_scope
 from .extract import extract_bytes, clean
-from .models import STAGES, AgentAction, Candidate, CalendarEvent, CandidateEvent, Comment, FairnessCheck, Interview, Opening, Run, User
+from .models import STAGES, AgentAction, Candidate, CalendarEvent, CandidateEvent, Comment, Email, FairnessCheck, Interview, Opening, Run, User
 
 
 @asynccontextmanager
@@ -405,6 +405,8 @@ def candidate_detail(cid: int):
         c["interview_kit"] = kit.to_dict() if kit else None
         c["interviews"] = _interviews(s, cid)
         c["times_suggested"] = scheduler.has_pending(s, cid)
+        c["emails"] = [e.to_dict() for e in s.scalars(select(Email).where(Email.candidate_id == cid).order_by(Email.id.desc()))]
+        c["outreach"] = outreach.status(s, row)
         c["interview_kit_pending"] = interview_kit.is_being_written(cid)
         # neighbours within the opening for prev/next navigation
         ids = s.scalars(select(Candidate.id).where(Candidate.opening_id == row.opening_id).order_by(*BEST_FIRST)).all()
@@ -438,6 +440,18 @@ def suggest_interview_times(cid: int, u=Depends(require_hr)):
             return action.to_dict()
     except scheduler.CannotSuggest as e:
         raise HTTPException(400, str(e))
+
+
+@app.post("/api/candidates/{cid}/email-draft")
+def draft_email(cid: int, u=Depends(require_hr)):
+    """Ask the outreach agent for the email that fits now. The draft goes to the inbox. Can take up to a minute."""
+    try:
+        action = outreach.draft(cid)
+    except outreach.CannotDraft as e:
+        raise HTTPException(400, str(e))
+    if not action:
+        raise HTTPException(404, "Candidate not found")
+    return action
 
 
 @app.delete("/api/interviews/{iid}")
