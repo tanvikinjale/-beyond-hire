@@ -61,6 +61,7 @@ flowchart TB
     agents -->|"interview times, emails"| inbox
 
     server <--> db[("Postgres: data, saved progress, history")]
+    server <--> files[("Resume files: data folder, or Neon storage when hosted")]
     ranking -.-> gemini["Google Gemini (local fallback without a key)"]
     agents -.-> gemini
 ```
@@ -149,33 +150,26 @@ Good to know:
 
 ## Deploy to Render
 
-The app runs on Render and its Postgres database on [Neon](https://neon.com). `render.yaml` builds the React app, updates the database tables, and starts the server.
+The app runs on Render's **free** plan. Its database and the uploaded resumes are on [Neon](https://neon.com), also free. `render.yaml`
+builds the React app, updates the database tables, and starts the server.
 
-It needs Render's Starter plan (about $7/month, plus about $0.25/month for the 1 GB disk). The free plan has no disk, so uploaded resumes would be lost on every restart. Neon's free plan is enough to start with. Don't use Render's free Postgres: it expires after 30 days.
-
-1. **Create the database:** on Neon, create a project in the **Singapore** region. Copy its connection string with **connection pooling turned off** (the address must not contain `-pooler`). It contains a password, so keep it secret.
+1. **Create the Neon project** in the **Singapore** region, with object storage and a **private** bucket called `uploads`.
 2. **Push this repo to GitHub.** It can be public: `.gitignore` leaves out `.env`, `data/` and `.venv/`, so no keys or candidate data are uploaded. Never commit real resumes, and use made-up ones in tests and screenshots.
 3. **Create the service:** in Render, go to **New → Blueprint**, connect GitHub and pick the repo. Render reads `render.yaml` and asks for:
-   - `DATABASE_URL`: the Neon connection string
-   - `GEMINI_API_KEY`: your Gemini key
-   - `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`: the first HR admin, created automatically on first start
+
+   | Name | Value |
+   |---|---|
+   | `DATABASE_URL` | Neon's connection string with **connection pooling off** (no `-pooler` in the address). `neon init` saves it in `.env` as `DATABASE_URL_UNPOOLED` |
+   | `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | The keys of the bucket: in `.env` after `neon init`, or in Neon under **Connect → Storage** |
+   | `GEMINI_API_KEY` | Your Gemini key |
+   | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | The first HR admin, created automatically on first start |
+   | `MCP_TOKEN` | Optional, see above. Leave it empty or type `off` to keep it switched off |
+
 4. **Sign in:** once it's live, open `https://beyond-hire-xxxx.onrender.com`, sign in as the admin, and add your team under **Team & access**.
 
-**Already running the old SQLite version on Render?** Do this before pushing the new version to `main`:
-1. Add `DATABASE_URL` yourself under the service's **Environment** tab. Render only asks for new values when a Blueprint is first created.
-2. Ask people not to use the app until you finish, so nothing new is missed.
-3. Download `/var/data/beyond_hire.db` from the service's disk to your computer. Keep it out of git: it holds candidate data.
-4. Copy it into Neon from your computer. This has to happen before the new version first starts, because the copy needs an empty database:
-   ```powershell
-   $env:DATABASE_URL = "<Neon connection string>"
-   .\.venv\Scripts\python -m alembic upgrade head
-   .\.venv\Scripts\python -m scripts.sqlite_to_postgres path\to\downloaded.db
-   Remove-Item Env:DATABASE_URL
-   ```
-   Uploaded resumes are already on the disk and stay where they are.
-
-**Later updates:** every `git push` to `main` redeploys automatically. The database and the disk are kept between deploys.
-**Backups:** Render takes daily snapshots of the disk, which holds the resumes (service → **Disks**). The database is backed up separately, on Neon.
+**What free means:** after 15 minutes without visitors the app goes to sleep, and the next visit takes about a minute. A ranking that was
+cut off continues when the app wakes up. To keep it always on, change `plan: free` to `plan: starter` in `render.yaml` (about $7/month).
+**Later updates:** every `git push` to `main` redeploys automatically. The database and the resumes are on Neon, so they are kept.
 **Custom domain** (e.g. `hire.beyond-alliance.com`): in Render, go to the service, then **Settings**, then **Custom Domains**, and add a CNAME record in your DNS.
 
 ## Notes

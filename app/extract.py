@@ -9,6 +9,8 @@ from pathlib import Path
 
 from pypdf import PdfReader
 
+from . import files
+
 
 # ---------------- text extraction ----------------
 def pdf_text(data: bytes) -> str:
@@ -35,7 +37,7 @@ def extract_bytes(data: bytes, filename: str) -> str:
 
 
 def extract_file(path: Path) -> str:
-    return clean(extract_bytes(path.read_bytes(), path.name))
+    return clean(extract_bytes(files.read(path), path.name))
 
 
 def clean(text: str) -> str:
@@ -106,14 +108,14 @@ def _num(v):
 
 
 def load_sheet(path: Path):
+    data = files.read(path)
     ext = path.suffix.lower()
     if ext == ".csv":
-        with open(path, newline="", encoding="utf8", errors="ignore") as f:
-            rows = list(csv.reader(f))
+        rows = list(csv.reader(io.StringIO(data.decode("utf8", "ignore"), newline="")))
     else:
         from openpyxl import load_workbook
 
-        wb = load_workbook(path, read_only=True, data_only=True)
+        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
         rows = [list(r) for r in wb.active.iter_rows(values_only=True)]
     if not rows:
         return []

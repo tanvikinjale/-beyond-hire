@@ -1,14 +1,15 @@
 import io
 import re
-import shutil
+import mimetypes
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote
 from typing import List, Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import case, delete, func, select
@@ -16,7 +17,7 @@ from sqlalchemy.exc import DataError
 from starlette.concurrency import run_in_threadpool
 from starlette.routing import Route
 
-from . import auth, config, mcp_server, pipeline, ranker, scoring
+from . import auth, config, files, mcp_server, pipeline, ranker, scoring
 from .agents import actions, debrief, interview_kit, memory, outreach, ranking_runs, scheduler
 from .auth import current_user, require_hr
 from .database import add_event, candidate_out, check_ready, now, session_scope
@@ -35,6 +36,7 @@ async def lifespan(app):
 
 app = FastAPI(title="Beyond Hire", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 check_ready()
+files.check_ready()
 auth.bootstrap_admin()
 
 
@@ -289,7 +291,7 @@ def delete_opening(oid: int, u=Depends(require_hr)):
         _get_opening(s, oid)
         # the database also deletes its runs, candidates, events and comments (ON DELETE CASCADE)
         s.execute(delete(Opening).where(Opening.id == oid))
-    shutil.rmtree(config.RESUME_DIR / str(oid), ignore_errors=True)
+    files.delete_opening(oid)
     return {"ok": True}
 
 
@@ -551,10 +553,17 @@ def candidate_resume(cid: int):
         path = s.scalar(select(Candidate.resume_path).where(Candidate.id == cid))
     if not path:
         raise HTTPException(404, "No resume stored")
-    p = Path(path).resolve()
-    if config.RESUME_DIR.resolve() not in p.parents or not p.exists():
+    p = Path(path)
+    if not config.RESUME_BUCKET and config.RESUME_DIR.resolve() not in p.resolve().parents:
         raise HTTPException(404, "Resume file missing")
-    return FileResponse(p, filename=p.name, content_disposition_type="inline")
+    try:
+        data = files.read(p)
+    except FileNotFoundError:
+        raise HTTPException(404, "Resume file missing")
+    # Files from Drive can have any type. Only show the usual ones in the browser: a web page, for example, could run code.
+    known = p.suffix.lower() in config.RESUME_EXTS
+    return Response(data, media_type=(mimetypes.guess_type(p.name)[0] or "text/plain") if known else "application/octet-stream",
+                    headers={"Content-Disposition": f"{'inline' if known else 'attachment'}; filename*=utf-8''{quote(p.name)}"})
 
 
 # ---------------- ranking ----------------
@@ -562,7 +571,8 @@ def _safe(name):
     return re.sub(r"[^\w.\-]", "_", Path(name or "file").name)[:120]
 
 
-async def _save(f: UploadFile, folder: Path, allowed):
+async def _save(f: UploadFile, folder: Path, allowed, taken):
+    """Keep an uploaded file. taken: the names already used in this folder."""
     ext = Path(f.filename or "").suffix.lower()
     if ext not in allowed:
         raise HTTPException(400, f"Unsupported file type: {f.filename}")
@@ -571,10 +581,11 @@ async def _save(f: UploadFile, folder: Path, allowed):
         raise HTTPException(400, f"{f.filename} exceeds {config.MAX_FILE_MB} MB")
     p = folder / _safe(f.filename)
     i = 1
-    while p.exists():
+    while p.name.lower() in taken:
         p = folder / f"{p.stem}_{i}{p.suffix}"
         i += 1
-    p.write_bytes(data)
+    taken.add(p.name.lower())
+    await run_in_threadpool(files.save, p, data)
     return p
 
 
@@ -601,9 +612,9 @@ async def rank(oid: int,
     if min(w_llm, w_embed, w_academic) < 0 or (w_llm + w_embed + w_academic) <= 0:
         raise HTTPException(400, "Weights must be non-negative and not all zero.")
     run_dir = config.RESUME_DIR / str(oid) / uuid.uuid4().hex[:8]
-    run_dir.mkdir(parents=True, exist_ok=True)
-    sheets = [await _save(f, run_dir, config.SHEET_EXTS) for f in sheet_files]
-    resumes = [await _save(f, run_dir, config.RESUME_EXTS) for f in resume_files]
+    taken = set()
+    sheets = [await _save(f, run_dir, config.SHEET_EXTS, taken) for f in sheet_files]
+    resumes = [await _save(f, run_dir, config.RESUME_EXTS, taken) for f in resume_files]
     top_k = max(1, min(int(top_k), 50))
     shortlist = max(1, min(int(shortlist), 200))
     job = ranking_runs.start(oid, jd, o["skills"], sheets, resumes, run_dir, top_k, shortlist, (w_llm, w_embed, w_academic), speed)

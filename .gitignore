@@ -15,3 +15,5 @@ frontend/dist/
 
 # evaluation: remembered AI answers
 eval/.cache.json
+.neon
+node_modules/
