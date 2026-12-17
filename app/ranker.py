@@ -14,7 +14,7 @@ from pathlib import Path
 
 from sqlalchemy import delete, update
 
-from . import config, pipeline, scoring
+from . import config, files, pipeline, scoring
 from .agents import fairness
 from .database import add_event, now, session_scope
 from .extract import dedupe, extract_bytes, extract_file, clean, fetch_drive, load_sheet
@@ -266,7 +266,7 @@ def extract(job, p):
                 data, fname = fetch_drive(c["resume_link"])
                 safe = re.sub(r"[^\w.\-]", "_", fname)
                 path = Path(p["run_dir"]) / f"drive_{i}_{safe}"
-                path.write_bytes(data)
+                files.save(path, data)
                 c["resume_path"] = str(path)
                 c["text"] = clean(extract_bytes(data, fname))
             else:

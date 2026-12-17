@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
-# On Render this points at the persistent disk (e.g. /var/data); locally ./data
+# Files on this computer. On Render they are lost at every restart, so resumes go to a bucket there (RESUME_BUCKET)
 DATA_DIR = Path(os.getenv("DATA_DIR") or (ROOT / "data"))
 # Send cookies only over HTTPS when deployed (set COOKIE_SECURE=1 on Render)
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "0") == "1"
@@ -54,6 +54,8 @@ FAIRNESS_GAP = _f("FAIRNESS_GAP", 10)
 TIMEZONE = os.getenv("TIMEZONE", "").strip() or "Asia/Kolkata"
 # The secret an AI assistant needs to read data through /mcp (see mcp_server.py). Empty: the MCP server is off.
 MCP_TOKEN = os.getenv("MCP_TOKEN", "").strip()
+# Keep resumes in this online storage bucket instead of in DATA_DIR/resumes (see files.py)
+RESUME_BUCKET = os.getenv("RESUME_BUCKET", "").strip()
 LLM_CONCURRENCY = max(1, int(_f("LLM_CONCURRENCY", 2)))
 
 MAX_FILE_MB = 15

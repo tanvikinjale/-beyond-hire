@@ -4,7 +4,7 @@ services:
   - type: web
     name: beyond-hire
     runtime: python
-    plan: starter            # persistent disks need a paid plan; the free tier would wipe data on every restart
+    plan: free               # goes to sleep after 15 minutes without visitors; files on its disk are lost on every restart
     region: singapore        # closest Render region to India
     # --include=dev: the build tools (Vite, Tailwind) are dev dependencies
     buildCommand: cd frontend && npm ci --include=dev && npm run build && cd .. && pip install -r requirements.txt
@@ -12,21 +12,25 @@ services:
     startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
     healthCheckPath: /healthz
     autoDeployTrigger: commit
-    disk:
-      name: beyond-hire-data
-      mountPath: /var/data   # uploaded resumes live here and survive deploys (the database is on Neon)
-      sizeGB: 1
     envVars:
       - key: PYTHON_VERSION
         value: "3.13.5"
       - key: NODE_VERSION        # only used to build the React app
         value: "24.24.0"
-      - key: DATA_DIR
-        value: /var/data
+      - key: RESUME_BUCKET       # uploaded resumes are kept in this storage bucket on Neon
+        value: uploads
+      - key: AWS_REGION          # the region of the Neon project
+        value: ap-southeast-1
       - key: COOKIE_SECURE
         value: "1"
       # --- secrets: Render prompts for these when you create the Blueprint ---
       - key: DATABASE_URL       # Neon connection string: the direct one, without "-pooler" in the address
+        sync: false
+      - key: AWS_ENDPOINT_URL_S3     # these three belong to the Neon bucket
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
         sync: false
       - key: GEMINI_API_KEY
         sync: false
