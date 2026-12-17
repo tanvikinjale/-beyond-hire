@@ -44,7 +44,7 @@ SYSTEM_PROMPT = (
 )
 
 
-def _key(*parts):
+def cache_key(*parts):
     return hashlib.sha256("|".join(parts).encode("utf8", "ignore")).hexdigest()
 
 
@@ -104,7 +104,7 @@ def gemini_embed(texts, task_type, log):
     todo = []
     for i, t in enumerate(texts):
         t = t[:6000]
-        hit = database.cache_get(_key("emb", config.EMBED_MODEL, task_type, t))
+        hit = database.cache_get(cache_key("emb", config.EMBED_MODEL, task_type, t))
         if hit:
             out[i] = hit
         else:
@@ -127,26 +127,20 @@ def gemini_embed(texts, task_type, log):
                 raise
         for (i, t), emb in zip(chunk, res.embeddings):
             out[i] = list(emb.values)
-            database.cache_set(_key("emb", config.EMBED_MODEL, task_type, t), out[i])
+            database.cache_set(cache_key("emb", config.EMBED_MODEL, task_type, t), out[i])
     return out
 
 
 _THINKING_OK = {}  # model -> whether thinking_level is accepted
 
 
-def gemini_review(jd, resume, model, thinking="low", timeout_s=45):
-    """Structured resume review. thinking: 'low' (fast) or None (model default, slower).
-    Returns (data, cached)."""
+def gemini_structured(model, system, prompt, schema, thinking=None, temperature=0, timeout_s=45):
+    """One Gemini call whose answer must fit schema (a Pydantic model).
+    Raises QuotaError or BusyError when it's worth trying another model."""
     from google.genai import types
 
-    resume = resume[:15000]
-    ck = _key("llm", model, jd, resume)
-    hit = database.cache_get(ck)
-    if hit:
-        return hit, True
-    prompt = f"<job_description>\n{jd}\n</job_description>\n\n<resume>\n{resume}\n</resume>"
-    kw = dict(system_instruction=SYSTEM_PROMPT, temperature=0, response_mime_type="application/json",
-              response_schema=ResumeScore, http_options=types.HttpOptions(timeout=int(timeout_s * 1000)))
+    kw = dict(system_instruction=system, temperature=temperature, response_mime_type="application/json",
+              response_schema=schema, http_options=types.HttpOptions(timeout=int(timeout_s * 1000)))
     if thinking and not is_lite(model) and _THINKING_OK.get(model, True):
         kw["thinking_config"] = types.ThinkingConfig(thinking_level=thinking)
     try:
@@ -165,8 +159,19 @@ def gemini_review(jd, resume, model, thinking="low", timeout_s=45):
         if _is_busy(e):
             raise BusyError(str(e))
         raise
-    parsed = resp.parsed if isinstance(resp.parsed, ResumeScore) else ResumeScore(**json.loads(resp.text))
-    data = parsed.model_dump()
+    return resp.parsed if isinstance(resp.parsed, schema) else schema(**json.loads(resp.text))
+
+
+def gemini_review(jd, resume, model, thinking="low", timeout_s=45):
+    """Structured resume review. thinking: 'low' (fast) or None (model default, slower).
+    Returns (data, cached)."""
+    resume = resume[:15000]
+    ck = cache_key("llm", model, jd, resume)
+    hit = database.cache_get(ck)
+    if hit:
+        return hit, True
+    prompt = f"<job_description>\n{jd}\n</job_description>\n\n<resume>\n{resume}\n</resume>"
+    data = gemini_structured(model, SYSTEM_PROMPT, prompt, ResumeScore, thinking=thinking, timeout_s=timeout_s).model_dump()
     database.cache_set(ck, data)
     return data, False
 

@@ -111,7 +111,7 @@ class Candidate(Base):
 
 
 class CandidateEvent(Base):
-    """History of a candidate: kind is 'created' or 'stage'."""
+    """History of a candidate. kind: 'created', 'stage' (moved), or 'agent' (an agent did something, described in note)."""
     __tablename__ = "candidate_events"
     __table_args__ = (Index("ix_events_cand", "candidate_id"),)
 
@@ -160,6 +160,19 @@ class AgentAction(Base):
     decided_by: Mapped[Optional[str]]
     decided_at: Mapped[Optional[str]]
     note: Mapped[Optional[str]] = _text("")  # why HR rejected it, what HR edited, or why it failed
+
+
+class InterviewKit(Base):
+    """Interview questions for a candidate. The newest is the one in use; older ones are kept."""
+    __tablename__ = "interview_kits"
+    __table_args__ = (Index("ix_kits_cand", "candidate_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
+    questions: Mapped[Any] = mapped_column(JSONB)  # [{"question", "good_answer", "skill"}, ...]
+    engine: Mapped[str]  # the Gemini model that wrote them, or "template"
+    created_by: Mapped[Optional[str]]
+    created_at: Mapped[Optional[str]]
 
 
 class CacheEntry(Base):

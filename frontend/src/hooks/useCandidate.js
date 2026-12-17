@@ -26,6 +26,15 @@ export function useMoveCandidate(candidate) {
   });
 }
 
+/** Ask the interview kit agent for new questions. */
+export function useCreateKit(candidateId) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api(`/api/candidates/${candidateId}/interview-kit`, { method: "POST" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(candidateId) }),
+  });
+}
+
 export function useAddComment(candidateId) {
   const queryClient = useQueryClient();
   return useMutation({

@@ -15,7 +15,7 @@ from sqlalchemy.exc import DataError
 from starlette.concurrency import run_in_threadpool
 
 from . import auth, config, ranker, scoring
-from .agents import actions
+from .agents import actions, interview_kit
 from .auth import current_user, require_hr
 from .database import add_event, candidate_out, check_ready, now, session_scope
 from .extract import extract_bytes, clean
@@ -377,6 +377,8 @@ def candidate_detail(cid: int):
             .order_by(CandidateEvent.created_at, CandidateEvent.id))]
         c["comments"] = [m.to_dict() for m in s.scalars(
             select(Comment).where(Comment.candidate_id == cid).order_by(Comment.created_at.desc(), Comment.id.desc()))]
+        kit = interview_kit.latest(s, cid)
+        c["interview_kit"] = kit.to_dict() if kit else None
         # neighbours within the opening for prev/next navigation
         ids = s.scalars(select(Candidate.id).where(Candidate.opening_id == row.opening_id).order_by(*BEST_FIRST)).all()
     i = ids.index(cid)
@@ -384,6 +386,15 @@ def candidate_detail(cid: int):
     c["next_id"] = ids[i + 1] if i < len(ids) - 1 else None
     c["position"], c["of"] = i + 1, len(ids)
     return c
+
+
+@app.post("/api/candidates/{cid}/interview-kit")
+def create_interview_kit(cid: int, u=Depends(require_hr)):
+    """Write new interview questions. With Gemini this can take up to a minute."""
+    kit = interview_kit.create(cid, u["name"])
+    if not kit:
+        raise HTTPException(404, "Candidate not found")
+    return kit
 
 
 class CommentIn(BaseModel):
