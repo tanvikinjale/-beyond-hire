@@ -1,8 +1,10 @@
 import { Link, useParams } from "react-router";
 
 import Comments from "../components/candidate/Comments.jsx";
+import Emails from "../components/candidate/Emails.jsx";
 import HiringProgress from "../components/candidate/HiringProgress.jsx";
 import InterviewKit from "../components/candidate/InterviewKit.jsx";
+import Interviews from "../components/candidate/Interviews.jsx";
 import ScorePanel from "../components/candidate/ScorePanel.jsx";
 import Timeline from "../components/candidate/Timeline.jsx";
 import FairnessBadge from "../components/FairnessBadge.jsx";
@@ -34,6 +36,8 @@ function CandidatePage({ id }) {
           <Timeline candidate={c} />
         </div>
         <div className="grid min-w-0 gap-3.5">
+          <Interviews candidate={c} />
+          <Emails candidate={c} />
           <ScorePanel candidate={c} />
           <Panel title="Details" padded>
             <DetailsList

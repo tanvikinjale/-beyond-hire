@@ -50,6 +50,8 @@ W_ACADEMIC = _f("W_ACADEMIC", 0.15)
 MAX_AI_CALLS = max(0, int(_f("MAX_AI_CALLS", 300)))
 # The fairness check tells HR when the AI score changes by more than this without name, gender words, college etc.
 FAIRNESS_GAP = _f("FAIRNESS_GAP", 10)
+# The time zone of the office: interviews are suggested during its working hours
+TIMEZONE = os.getenv("TIMEZONE", "").strip() or "Asia/Kolkata"
 LLM_CONCURRENCY = max(1, int(_f("LLM_CONCURRENCY", 2)))
 
 MAX_FILE_MB = 15

@@ -6,8 +6,8 @@ import { useAuth } from "./useAuth.jsx";
 /** What the agents suggest: { pending: [...], recent: [...] }. HR only, so nothing is loaded for interviewers. */
 export function useInbox() {
   const { isHR } = useAuth();
-  // Agents add suggestions by themselves, so look for new ones every minute
-  return useQuery({ queryKey: ["inbox"], queryFn: () => api("/api/inbox"), enabled: isHR, refetchInterval: 60_000 });
+  // Agents add suggestions by themselves, so look for new ones every 15 seconds
+  return useQuery({ queryKey: ["inbox"], queryFn: () => api("/api/inbox"), enabled: isHR, refetchInterval: 15_000 });
 }
 
 /** mutate({ id, decision: "approve", payload }) or mutate({ id, decision: "reject", reason }). Leave out payload to approve as suggested. */

@@ -38,13 +38,15 @@ def copy(source: Path):
     tables = Base.metadata.sorted_tables  # parents before children, so links between tables are always valid
     old = sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True)
     old.row_factory = sqlite3.Row
+    # The old database stopped changing when the app moved to Postgres, so it doesn't have the newer tables
+    in_old = {r["name"] for r in old.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     try:
         with session_scope() as s:
             filled = [t.name for t in tables if s.scalar(select(func.count()).select_from(t))]
             if filled:
                 raise SystemExit(f"Postgres already has data in: {', '.join(filled)}. Nothing was copied.")
             last_ids = {r["name"]: r["seq"] for r in old.execute("SELECT name, seq FROM sqlite_sequence")}
-            for t in tables:
+            for t in (t for t in tables if t.name in in_old):
                 cur, n = old.execute(f'SELECT * FROM "{t.name}"'), 0
                 while rows := cur.fetchmany(BATCH):
                     s.execute(insert(t), [convert(t, r) for r in rows])

@@ -21,7 +21,7 @@ export default function SuggestionCard({ action }) {
   const toast = useToast();
   const decide = useDecide();
   const [dialog, setDialog] = useState(null); // "edit", "reject" or null
-  const { EditFields, labels: ownLabels } = ACTION_TYPES[action.action_type];
+  const { EditFields, Preview, toPayload = (fields) => fields, labels: ownLabels } = ACTION_TYPES[action.action_type];
   const labels = { ...LABELS, ...ownLabels };
 
   async function approve(payload) {
@@ -45,15 +45,16 @@ export default function SuggestionCard({ action }) {
         <div className="text-[15px] leading-7 text-ink-2"><SuggestionTitle action={action} /></div>
         {action.reason && <p className="mt-1.5 text-[13.5px] text-ink-2"><span className="text-ink-3">Why:</span> {action.reason}</p>}
         {action.payload.note && <p className="mt-1.5 text-[13.5px] text-ink-2"><span className="text-ink-3">Note:</span> {action.payload.note}</p>}
+        {Preview && <Preview payload={action.payload} />}
       </div>
       <div className="flex gap-2">
-        <Button kind="primary" disabled={decide.isPending} onClick={() => approve().catch((e) => toast(e.message, true))}>{labels.approve}</Button>
-        <Button disabled={decide.isPending} onClick={() => setDialog("edit")}>{labels.edit}</Button>
+        {labels.approve && <Button kind="primary" disabled={decide.isPending} onClick={() => approve().catch((e) => toast(e.message, true))}>{labels.approve}</Button>}
+        <Button kind={labels.approve ? "default" : "primary"} disabled={decide.isPending} onClick={() => setDialog("edit")}>{labels.edit}</Button>
         {labels.reject && <Button kind="danger" disabled={decide.isPending} onClick={() => setDialog("reject")}>{labels.reject}</Button>}
       </div>
 
       {dialog === "edit" && (
-        <DecisionDialog title={labels.editTitle} submitLabel={labels.editSubmit} onDecide={approve} onClose={() => setDialog(null)}>
+        <DecisionDialog title={labels.editTitle} submitLabel={labels.editSubmit} onDecide={(fields) => approve({ ...action.payload, ...toPayload(fields) })} onClose={() => setDialog(null)}>
           <p className="mb-4 text-ink-2">For <b className="text-ink">{action.candidate_name}</b>, now in {action.candidate_stage}.</p>
           <EditFields payload={action.payload} />
         </DecisionDialog>

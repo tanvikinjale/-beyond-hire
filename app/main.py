@@ -16,11 +16,11 @@ from sqlalchemy.exc import DataError
 from starlette.concurrency import run_in_threadpool
 
 from . import auth, config, pipeline, ranker, scoring
-from .agents import actions, interview_kit, ranking_runs
+from .agents import actions, interview_kit, outreach, ranking_runs, scheduler
 from .auth import current_user, require_hr
-from .database import candidate_out, check_ready, now, session_scope
+from .database import add_event, candidate_out, check_ready, now, session_scope
 from .extract import extract_bytes, clean
-from .models import STAGES, AgentAction, Candidate, CandidateEvent, Comment, FairnessCheck, Opening, Run, User
+from .models import STAGES, AgentAction, Candidate, CalendarEvent, CandidateEvent, Comment, Email, FairnessCheck, Interview, Opening, Run, User
 
 
 @asynccontextmanager
@@ -380,6 +380,15 @@ def update_candidate(cid: int, body: CandidatePatch, u=Depends(current_user)):
         return candidate_out(c)
 
 
+def _interviews(s, cid):
+    rows = s.scalars(select(Interview).where(Interview.candidate_id == cid).order_by(Interview.starts_at)).all()
+    people = s.execute(select(CalendarEvent.interview_id, User.name).join(User, User.id == CalendarEvent.user_id)
+                       .where(CalendarEvent.interview_id.in_([i.id for i in rows])).order_by(User.name)).all()
+    return [{**i.to_dict(), "minutes": round((i.ends_at - i.starts_at).total_seconds() / 60),
+             "over": i.ends_at <= datetime.now(timezone.utc), "interviewers": [name for iid, name in people if iid == i.id]}
+            for i in rows]
+
+
 @app.get("/api/candidates/{cid}")
 def candidate_detail(cid: int):
     with session_scope() as s:
@@ -394,6 +403,10 @@ def candidate_detail(cid: int):
             select(Comment).where(Comment.candidate_id == cid).order_by(Comment.created_at.desc(), Comment.id.desc()))]
         kit = interview_kit.latest(s, cid)
         c["interview_kit"] = kit.to_dict() if kit else None
+        c["interviews"] = _interviews(s, cid)
+        c["times_suggested"] = scheduler.has_pending(s, cid)
+        c["emails"] = [e.to_dict() for e in s.scalars(select(Email).where(Email.candidate_id == cid).order_by(Email.id.desc()))]
+        c["outreach"] = outreach.status(s, row)
         c["interview_kit_pending"] = interview_kit.is_being_written(cid)
         # neighbours within the opening for prev/next navigation
         ids = s.scalars(select(Candidate.id).where(Candidate.opening_id == row.opening_id).order_by(*BEST_FIRST)).all()
@@ -414,6 +427,46 @@ def create_interview_kit(cid: int, u=Depends(require_hr)):
     if not kit:
         raise HTTPException(404, "Candidate not found")
     return kit
+
+
+@app.post("/api/candidates/{cid}/interview-times")
+def suggest_interview_times(cid: int, u=Depends(require_hr)):
+    """Ask the scheduler agent to put three possible times in the inbox."""
+    try:
+        with session_scope() as s:
+            action = scheduler.suggest(s, cid)
+            if not action:
+                raise HTTPException(404, "Candidate not found")
+            return action.to_dict()
+    except scheduler.CannotSuggest as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/candidates/{cid}/email-draft")
+def draft_email(cid: int, u=Depends(require_hr)):
+    """Ask the outreach agent for the email that fits now. The draft goes to the inbox. Can take up to a minute."""
+    try:
+        action = outreach.draft(cid)
+    except outreach.CannotDraft as e:
+        raise HTTPException(400, str(e))
+    if not action:
+        raise HTTPException(404, "Candidate not found")
+    return action
+
+
+@app.delete("/api/interviews/{iid}")
+def cancel_interview(iid: int, u=Depends(require_hr)):
+    with session_scope() as s:
+        i = s.get(Interview, iid, with_for_update=True)
+        if not i:
+            raise HTTPException(404, "Interview not found")
+        if i.ends_at <= datetime.now(timezone.utc):
+            raise HTTPException(400, "This interview is already over")
+        minutes = round((i.ends_at - i.starts_at).total_seconds() / 60)
+        add_event(s, i.candidate_id, "interview", None, None, u["name"],
+                  f"Cancelled the interview of {scheduler.when(i.starts_at, minutes)}")
+        s.delete(i)  # the database also frees the time in the interviewers' calendars
+    return {"ok": True}
 
 
 class CommentIn(BaseModel):

@@ -1,12 +1,14 @@
 """Database tables as Python classes (SQLAlchemy 2.0).
 
-Timestamps are ISO-8601 text and flags are 0/1, because that is what the API has always returned.
+Timestamps are ISO-8601 text and flags are 0/1, because that is what the API has always returned. Only calendar times
+are real timestamps, so that Postgres can compare them.
 
 After changing this file:  alembic revision --autogenerate -m "what changed"
 """
+from datetime import datetime
 from typing import Any, Optional
 
-from sqlalchemy import Double, ForeignKey, Index, Text, event, text
+from sqlalchemy import DateTime, Double, ForeignKey, Index, Text, event, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -15,7 +17,7 @@ STAGES = ["New", "Shortlisted", "Interview", "Offer", "Hired", "Rejected"]
 
 
 class Base(DeclarativeBase):
-    type_annotation_map = {str: Text, float: Double}
+    type_annotation_map = {str: Text, float: Double, datetime: DateTime(timezone=True)}
 
     def to_dict(self):
         return {c.key: getattr(self, c.key) for c in self.__table__.columns}
@@ -201,6 +203,47 @@ class FairnessCheck(Base):
     flagged: Mapped[int]  # 1 = the gap was too large
     blind_summary: Mapped[Optional[str]]
     reviewed_by: Mapped[Optional[str]]  # who in HR looked at a flagged one
+    created_at: Mapped[Optional[str]]
+
+
+class Interview(Base):
+    """A booked interview. Who takes part is in calendar_events. Cancelling deletes it; the timeline keeps the story."""
+    __tablename__ = "interviews"
+    __table_args__ = (Index("ix_interviews_cand", "candidate_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
+    starts_at: Mapped[datetime]
+    ends_at: Mapped[datetime]
+    booked_by: Mapped[Optional[str]]
+    created_at: Mapped[Optional[str]]
+
+
+class CalendarEvent(Base):
+    """When someone is busy: an interview booked here, or a made-up meeting (scripts/add_practice_meetings.py)."""
+    __tablename__ = "calendar_events"
+    __table_args__ = (Index("ix_calendar_user", "user_id", "starts_at"), Index("ix_calendar_interview", "interview_id"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    interview_id: Mapped[Optional[int]] = mapped_column(ForeignKey("interviews.id", ondelete="CASCADE"))
+    starts_at: Mapped[datetime]
+    ends_at: Mapped[datetime]
+    title: Mapped[str]
+
+
+class Email(Base):
+    """An email HR approved. Nothing is really sent yet: this table is the whole "send"."""
+    __tablename__ = "emails"
+    __table_args__ = (Index("ix_emails_cand", "candidate_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
+    kind: Mapped[str]  # one of outreach.KINDS
+    to_address: Mapped[str]
+    subject: Mapped[str]
+    body: Mapped[str]
+    approved_by: Mapped[Optional[str]]
     created_at: Mapped[Optional[str]]
 
 
