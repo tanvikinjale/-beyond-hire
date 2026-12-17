@@ -38,6 +38,16 @@ copy .env.example .env               # add GEMINI_API_KEY for AI scoring
 .\run.ps1                            # http://localhost:8000
 ```
 
+**New React frontend (in progress):** needs [Node.js](https://nodejs.org). Keep the backend running, then in a second terminal:
+
+```powershell
+cd frontend
+npm install                          # first time only
+npm run dev                          # http://localhost:5173
+```
+
+Pages that haven't moved yet link to the current version on port 8000.
+
 Data is stored in Postgres, in a Docker volume. Uploaded resumes go to `data/resumes/`.
 
 **Moving from the old SQLite version?** After `alembic upgrade head`, and before creating any users, run `.\.venv\Scripts\python -m scripts.sqlite_to_postgres` once. It copies `data/beyond_hire.db` into Postgres and leaves the old file unchanged.
