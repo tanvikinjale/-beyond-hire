@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useAuth } from "../hooks/useAuth.jsx";
 import Dialog from "./Dialog.jsx";
 import { useToast } from "./Toast.jsx";
-import { Button, ErrorBox, Field } from "./ui.jsx";
+import { Button, ErrorBox, Field, Notice } from "./ui.jsx";
 
 /** Change password. "forced" is for temporary passwords set by an admin: it can't be closed until it's done. */
 export default function PasswordDialog({ forced = false, onClose }) {
@@ -32,9 +32,7 @@ export default function PasswordDialog({ forced = false, onClose }) {
     <Dialog title={forced ? "Set a new password" : "Change password"} onClose={forced ? undefined : onClose}>
       <form onSubmit={submit}>
         {forced && (
-          <p className="mb-4 rounded-[14px] border border-warn/20 bg-warn-soft px-4 py-[11px] text-[13px] text-[#fde68a]">
-            Your password was set by an admin. Choose your own password to continue.
-          </p>
+          <Notice>Your password was set by an admin. Choose your own password to continue.</Notice>
         )}
         {error && <ErrorBox>{error}</ErrorBox>}
         <Field label="Current password" name="current" type="password" autoComplete="current-password" required />

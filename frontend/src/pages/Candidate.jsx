@@ -4,9 +4,10 @@ import Comments from "../components/candidate/Comments.jsx";
 import HiringProgress from "../components/candidate/HiringProgress.jsx";
 import ScorePanel from "../components/candidate/ScorePanel.jsx";
 import Timeline from "../components/candidate/Timeline.jsx";
-import { Button, DetailsList, EmptyState, Panel, Pill } from "../components/ui.jsx";
+import { Button, DetailsList, PageLoading, Panel, Pill } from "../components/ui.jsx";
 import { useCandidate } from "../hooks/useCandidate.js";
 import { formatDate } from "../lib/format.js";
+import { resumeUrl } from "../lib/resume.js";
 import { STAGE_COLORS } from "../lib/stages.js";
 import NotFound from "./NotFound.jsx";
 
@@ -19,13 +20,7 @@ export default function Candidate() {
 function CandidatePage({ id }) {
   const { data: c, error } = useCandidate(id);
   if (error?.status === 404) return <NotFound />;
-  if (!c) {
-    return (
-      <div className="pt-[18px]">
-        <EmptyState title={error ? "Couldn't load this candidate" : "Loading…"}>{error?.message}</EmptyState>
-      </div>
-    );
-  }
+  if (!c) return <PageLoading error={error} what="this candidate" />;
   return (
     <div className="px-1">
       <title>{`${c.name} · Beyond Hire`}</title>
@@ -53,8 +48,7 @@ function CandidatePage({ id }) {
 }
 
 function Header({ candidate: c }) {
-  // resume_link comes from an uploaded sheet, so only real web addresses become links
-  const resume = c.has_resume ? `/api/candidates/${c.id}/resume` : /^https?:\/\//i.test(c.resume_link ?? "") ? c.resume_link : null;
+  const resume = resumeUrl(c);
   const contact = [c.email && `✉ ${c.email}`, c.phone && `☏ ${c.phone}`, c.branch, c.cgpa && `CGPA ${c.cgpa}`].filter(Boolean);
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 py-[18px]">

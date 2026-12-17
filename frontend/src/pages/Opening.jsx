@@ -6,7 +6,7 @@ import CandidatesTab from "../components/opening/CandidatesTab.jsx";
 import DashboardTab from "../components/opening/DashboardTab.jsx";
 import JobDescriptionTab from "../components/opening/JobDescriptionTab.jsx";
 import { useToast } from "../components/Toast.jsx";
-import { Button, EmptyState, Select, StatusBadge } from "../components/ui.jsx";
+import { Button, PageLoading, Select, StatusBadge } from "../components/ui.jsx";
 import { useAuth } from "../hooks/useAuth.jsx";
 import { useCandidates, useDashboard, useDeleteOpening, useUpdateOpening } from "../hooks/useOpenings.js";
 import { plural } from "../lib/format.js";
@@ -25,13 +25,7 @@ function OpeningPage({ id }) {
   const candidates = useCandidates(id);
 
   if (dashboard.error?.status === 404) return <NotFound />;
-  if (!dashboard.data) {
-    return (
-      <div className="pt-[18px]">
-        <EmptyState title={dashboard.error ? "Couldn't load this opening" : "Loading…"}>{dashboard.error?.message}</EmptyState>
-      </div>
-    );
-  }
+  if (!dashboard.data) return <PageLoading error={dashboard.error} what="this opening" />;
 
   const { opening } = dashboard.data;
   const count = candidates.data?.length;

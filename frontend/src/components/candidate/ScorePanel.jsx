@@ -1,12 +1,12 @@
 import ScoreRing from "../ScoreRing.jsx";
-import { eyebrow, Panel, Tag } from "../ui.jsx";
+import { eyebrow, Notice, Panel, Tag } from "../ui.jsx";
 
 /** What the resume ranker thought: the score, how it breaks down, and why. */
 export default function ScorePanel({ candidate: c }) {
   if (c.final_score == null) {
     return (
       <Panel title="Resume ranker" padded>
-        <p className="rounded-[14px] border border-warn/20 bg-warn-soft px-4 py-[11px] text-[13px] text-[#fde68a]">{c.status || "Not scored"}</p>
+        <Notice>{c.status || "Not scored"}</Notice>
       </Panel>
     );
   }

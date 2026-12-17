@@ -102,6 +102,11 @@ export function ErrorBox({ children }) {
   );
 }
 
+/** A yellow "please note" box. */
+export const Notice = ({ children }) => (
+  <p className="mb-4 rounded-[14px] border border-warn/20 bg-warn-soft px-4 py-[11px] text-[13px] text-[#fde68a]">{children}</p>
+);
+
 const STATUS_KINDS = { Open: "green", "On hold": "amber" };
 
 export const StatusBadge = ({ status }) => <Pill kind={STATUS_KINDS[status]} className="whitespace-nowrap">{status}</Pill>;
@@ -116,6 +121,13 @@ export function EmptyState({ title, plain = false, children }) {
     </Box>
   );
 }
+
+/** Shown in place of a page until its data arrives, or if it can't be loaded. */
+export const PageLoading = ({ error, what }) => (
+  <div className="pt-[18px]">
+    <EmptyState title={error ? `Couldn't load ${what}` : "Loading…"}>{error?.message}</EmptyState>
+  </div>
+);
 
 /** A card with a title row. "action" is an optional button on the right. */
 export function Panel({ title, action, padded = false, className = "", children }) {

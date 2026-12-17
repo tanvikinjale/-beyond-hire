@@ -18,3 +18,9 @@ export const formatDateTime = (iso) =>
 /** "Asha Rao" -> "AR" */
 export const initials = (name) =>
   (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0].toUpperCase()).join("");
+
+/** 42 -> "42s", 95 -> "1m 35s" */
+export const formatDuration = (seconds) => {
+  const s = Math.round(seconds);
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+};
