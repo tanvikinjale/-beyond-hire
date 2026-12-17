@@ -14,10 +14,10 @@ from sqlalchemy import case, delete, func, select
 from sqlalchemy.exc import DataError
 from starlette.concurrency import run_in_threadpool
 
-from . import auth, config, ranker, scoring
+from . import auth, config, pipeline, ranker, scoring
 from .agents import actions, interview_kit
 from .auth import current_user, require_hr
-from .database import add_event, candidate_out, check_ready, now, session_scope
+from .database import candidate_out, check_ready, now, session_scope
 from .extract import extract_bytes, clean
 from .models import STAGES, AgentAction, Candidate, CandidateEvent, Comment, Opening, Run, User
 
@@ -355,8 +355,7 @@ def update_candidate(cid: int, body: CandidatePatch, u=Depends(current_user)):
             raise HTTPException(400, "Invalid stage")
         if body.stage is not None and body.stage != c.stage:
             note = body.note.strip()[:2000]
-            add_event(s, cid, "stage", c.stage, body.stage, u["name"], note)
-            c.stage = body.stage
+            pipeline.move(s, c, body.stage, u["name"], note)
             if note:
                 _add_comment(s, cid, u, body.stage, note)
         if body.notes is not None:
@@ -379,6 +378,7 @@ def candidate_detail(cid: int):
             select(Comment).where(Comment.candidate_id == cid).order_by(Comment.created_at.desc(), Comment.id.desc()))]
         kit = interview_kit.latest(s, cid)
         c["interview_kit"] = kit.to_dict() if kit else None
+        c["interview_kit_pending"] = interview_kit.is_being_written(cid)
         # neighbours within the opening for prev/next navigation
         ids = s.scalars(select(Candidate.id).where(Candidate.opening_id == row.opening_id).order_by(*BEST_FIRST)).all()
     i = ids.index(cid)
@@ -391,7 +391,10 @@ def candidate_detail(cid: int):
 @app.post("/api/candidates/{cid}/interview-kit")
 def create_interview_kit(cid: int, u=Depends(require_hr)):
     """Write new interview questions. With Gemini this can take up to a minute."""
-    kit = interview_kit.create(cid, u["name"])
+    try:
+        kit = interview_kit.create(cid, u["name"])
+    except interview_kit.AlreadyWriting:
+        raise HTTPException(409, "A kit is already being written for this candidate")
     if not kit:
         raise HTTPException(404, "Candidate not found")
     return kit

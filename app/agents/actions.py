@@ -10,7 +10,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
-from ..database import add_event, now
+from .. import pipeline
+from ..database import now
 from ..models import STAGES, AgentAction, Candidate
 
 log = logging.getLogger(__name__)
@@ -39,8 +40,7 @@ def change_stage(s, action, payload, approver):
     if c.stage == payload.stage:
         raise ActionError(f"{c.name} is already in {payload.stage}")
     note = " · ".join(filter(None, [payload.note.strip(), f"Approved by {approver}"]))
-    add_event(s, c.id, "stage", c.stage, payload.stage, action.agent, note)
-    c.stage = payload.stage
+    pipeline.move(s, c, payload.stage, action.agent, note)
 
 
 # action type -> (what its payload must look like, the function that carries it out)

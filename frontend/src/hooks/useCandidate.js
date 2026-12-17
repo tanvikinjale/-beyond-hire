@@ -6,7 +6,13 @@ import { candidatesKey } from "./useOpenings.js";
 const key = (id) => ["candidate", id];
 
 /** One candidate with their opening, history ("events"), comments, and the previous/next candidate. */
-export const useCandidate = (id) => useQuery({ queryKey: key(id), queryFn: () => api(`/api/candidates/${id}`) });
+export const useCandidate = (id) =>
+  useQuery({
+    queryKey: key(id),
+    queryFn: () => api(`/api/candidates/${id}`),
+    // While an interview kit is being written in the background, look every 3 seconds whether it's ready
+    refetchInterval: ({ state }) => (state.data?.interview_kit_pending ? 3000 : false),
+  });
 
 /** Move a candidate: mutate({ stage: "Interview", note: "optional reason" }). */
 export function useMoveCandidate(candidate) {

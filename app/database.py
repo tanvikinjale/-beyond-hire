@@ -23,8 +23,16 @@ def get_engine():
 @contextmanager
 def session_scope():
     """Run a block of database work: save it all if it succeeds, undo it all if it fails."""
-    with Session(get_engine(), expire_on_commit=False) as session, session.begin():
-        yield session
+    with Session(get_engine(), expire_on_commit=False) as session:
+        with session.begin():
+            yield session
+        for job in session.info.pop("after_commit", []):
+            job()
+
+
+def run_after_commit(s, job):
+    """Call job() once everything in this block of work is safely saved. If the work fails, job() never runs."""
+    s.info.setdefault("after_commit", []).append(job)
 
 
 def check_ready():

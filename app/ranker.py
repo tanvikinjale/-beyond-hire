@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from . import config, scoring
+from . import config, pipeline, scoring
 from .database import add_event, now, session_scope
 from .extract import dedupe, extract_bytes, extract_file, clean, fetch_drive, load_sheet
 from .models import Candidate, Run
@@ -350,14 +350,14 @@ def _run(job, jd, skills, sheet_paths, resume_paths, run_dir, top_k, shortlist, 
                     missing_skills=r.get("missing_skills", []), strengths=r.get("strengths", ""),
                     concerns=r.get("concerns", ""), summary=r.get("one_line_summary", ""),
                     resume_path=c.get("resume_path"), resume_link=c.get("resume_link"), source_file=c.get("source_file"),
-                    scored_by=c.get("scored_by"), status=c.get("status", ""), stage="Shortlisted" if top else "New",
+                    scored_by=c.get("scored_by"), status=c.get("status", ""), stage="New",
                     created_at=now())
                 s.add(row)
                 s.flush()  # sends the INSERT now, so the new id is available
                 note = (f"Ranked #{c['rank']} with score {c['final_score']}" if c.get("rank") else c.get("status", ""))
                 add_event(s, row.id, "created", None, "New", "Resume Ranker", note)
                 if top:
-                    add_event(s, row.id, "stage", "New", "Shortlisted", "Resume Ranker", "Auto-shortlisted: top pick with score ≥ 50")
+                    pipeline.move(s, row, "Shortlisted", "Resume Ranker", "Auto-shortlisted: top pick with score ≥ 50")
                 c["_item"]["cid"] = row.id
         job.stage_end("save", f"{len(cands)} candidates saved")
         job.stats = stats

@@ -10,21 +10,22 @@ export default function InterviewKit({ candidate }) {
   const toast = useToast();
   const create = useCreateKit(candidate.id);
   const kit = candidate.interview_kit;
+  const writing = create.isPending || candidate.interview_kit_pending; // pending: started by itself, after shortlisting
 
   const write = () =>
     create.mutate(undefined, { onSuccess: () => toast("Interview kit ready"), onError: (e) => toast(e.message, true) });
 
   const button = isHR && (
-    <Button size="sm" kind="ai" onClick={write} disabled={create.isPending}>
-      <span aria-hidden="true" className={create.isPending ? "animate-spin" : ""}>✦</span>
-      {create.isPending ? "Writing…" : kit ? "Regenerate" : "Create interview kit"}
+    <Button size="sm" kind="ai" onClick={write} disabled={writing}>
+      <span aria-hidden="true" className={writing ? "animate-spin" : ""}>✦</span>
+      {writing ? "Writing…" : kit ? "Regenerate" : "Create interview kit"}
     </Button>
   );
 
   return (
     <Panel title="Interview kit" action={button} padded>
       <p role="status" className="text-xs text-ink-3">
-        {create.isPending
+        {writing
           ? "Writing questions for this candidate. This can take up to a minute…"
           : kit && `${kit.engine === "template" ? "Standard questions from a template (AI wasn't available)" : `Written by AI (${kit.engine})`} · ${formatDateTime(kit.created_at)}. Use what helps, and skip the rest.`}
       </p>
@@ -45,9 +46,9 @@ export default function InterviewKit({ candidate }) {
           ))}
         </ol>
       ) : (
-        !create.isPending && (
+        !writing && (
           <p className="py-6 text-center text-ink-3">
-            No interview kit yet. {isHR ? "Create one to get questions based on this candidate's gaps and the job description." : "HR can create one."}
+            No interview kit yet. {isHR ? "One is created when they're shortlisted, or you can create it now." : "One is created when they're shortlisted."}
           </p>
         )
       )}

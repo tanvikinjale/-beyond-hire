@@ -2,6 +2,8 @@
 
 It decides nothing about the candidate, so it needs no approval. Interviewers choose which questions to use.
 """
+import logging
+import threading
 from typing import List
 
 from pydantic import BaseModel
@@ -11,6 +13,8 @@ from .. import scoring
 from ..database import add_event, now, session_scope
 from ..models import Candidate, InterviewKit, Opening
 from . import base
+
+log = logging.getLogger(__name__)
 
 AGENT = "Interview kit agent"
 MIN_QUESTIONS, MAX_QUESTIONS = 6, 10
@@ -95,8 +99,61 @@ def latest(s, candidate_id):
     return s.scalar(select(InterviewKit).where(InterviewKit.candidate_id == candidate_id).order_by(InterviewKit.id.desc()).limit(1))
 
 
+class AlreadyWriting(Exception):
+    pass
+
+
+_writing = set()  # ids of candidates whose kit is being written right now, or is waiting its turn
+_writing_lock = threading.Lock()
+_background_slots = threading.Semaphore(2)  # at most two at once, so a big ranking doesn't flood Gemini
+
+
+def is_being_written(candidate_id):
+    return candidate_id in _writing
+
+
+def _claim(candidate_id):
+    with _writing_lock:
+        if candidate_id in _writing:
+            return False
+        _writing.add(candidate_id)
+        return True
+
+
 def create(candidate_id, asked_by):
     """Write and save a new kit for a candidate. Returns it, or None if the candidate doesn't exist."""
+    if not _claim(candidate_id):
+        raise AlreadyWriting
+    try:
+        return _create(candidate_id, asked_by)
+    finally:
+        _writing.discard(candidate_id)
+
+
+def create_in_background(candidate_id):
+    """Write a kit without making anyone wait. Does nothing if there already is one.
+
+    If the server stops first, the kit isn't written. HR can still create it with the button on the candidate's page.
+    """
+    if _claim(candidate_id):
+        threading.Thread(target=_background, args=(candidate_id,), daemon=True).start()
+
+
+def _background(candidate_id):
+    try:
+        with _background_slots:
+            with session_scope() as s:
+                exists = latest(s, candidate_id) is not None
+            if not exists:
+                _create(candidate_id)
+    except Exception:
+        log.exception("Couldn't write an interview kit for candidate %s", candidate_id)
+    finally:
+        _writing.discard(candidate_id)
+
+
+def _create(candidate_id, asked_by=None):
+    """asked_by is None when the kit is automatic."""
     with session_scope() as s:
         c = s.get(Candidate, candidate_id)
         if not c:
@@ -119,5 +176,6 @@ def create(candidate_id, asked_by):
         s.add(kit)
         s.flush()
         source = "from a template" if engine == "template" else f"with {engine}"
-        add_event(s, candidate_id, "agent", None, None, AGENT, f"Wrote {len(questions)} interview questions {source}, for {asked_by}")
+        why = f"for {asked_by}" if asked_by else "because they were shortlisted"
+        add_event(s, candidate_id, "agent", None, None, AGENT, f"Wrote {len(questions)} interview questions {source}, {why}")
         return kit.to_dict()

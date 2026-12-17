@@ -100,7 +100,7 @@ Do this in small steps. The app must work at the end of every step.
 - [x] API: `GET /api/inbox` (HR), `POST /api/inbox/{id}/approve`, `POST /api/inbox/{id}/reject` (with an optional edited payload). Approving runs the action and logs it.
 - [x] React page `frontend/src/pages/Inbox.jsx` (HR only, linked in the sidebar): list of pending actions with Approve / Edit / Reject buttons and a badge count.
 - [x] `app/agents/interview_kit.py`: for a shortlisted candidate, use the candidate's `missing_skills`, `concerns` and the JD to produce 6–10 targeted questions, each with what a good answer looks like and the skill it tests (structured output). Save to a new `interview_kits` table. Show it on the candidate page. Local fallback: template questions built from missing skills.
-- [ ] Generate a kit automatically when a candidate moves to Shortlisted, plus a "Regenerate" button.
+- [x] Generate a kit automatically when a candidate moves to Shortlisted, plus a "Regenerate" button.
 - **Done when:** moving a candidate to Shortlisted shows an interview kit on their page, and the inbox page works with a test action.
 
 ### Phase 2: Supervisor with saved progress
@@ -135,4 +135,4 @@ Do this in small steps. The app must work at the end of every step.
 
 ## Current status
 - Phase 0: the code is done and merged into `main`. The app isn't deployed yet. To go live: create the Neon database, then follow "Deploy to Render" in `README.md`. Once it is live, every push to `main` redeploys it.
-- Phase 1: in progress, on branch `phase-1-approval-inbox`. The approval inbox is done (try it with `python -m scripts.add_test_action`). A new kind of action needs an entry in both `app/agents/actions.py` and `frontend/src/components/inbox/actionTypes.jsx`. The interview kit agent is done, with a Create / Regenerate button on the candidate page. Next: create a kit automatically when a candidate moves to Shortlisted.   <!-- update this line as phases finish -->
+- Phase 1: done and merged into `main`. The approval inbox is done (try it with `python -m scripts.add_test_action`). A new kind of action needs an entry in both `app/agents/actions.py` and `frontend/src/components/inbox/actionTypes.jsx`. The interview kit agent is done, with a Create / Regenerate button on the candidate page. Every stage change goes through `pipeline.move()` in `app/pipeline.py`, which also starts a kit in the background when someone is shortlisted. Next: Phase 2, on branch `phase-2-supervisor`.   <!-- update this line as phases finish -->
