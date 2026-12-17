@@ -6,7 +6,7 @@ import Hero from "../Hero.jsx";
 import { Button, clickableRow, EmptyState, Panel, Pill, ScorePill, SectionHeading, StatusBadge, td, th, tr } from "../ui.jsx";
 
 export default function DashboardTab({ dashboard, onViewAll }) {
-  const { opening, total, scored, avg_score, days_open, pipeline, top, runs } = dashboard;
+  const { opening, total, scored, avg_score, days_open, pipeline, top, runs, fairness } = dashboard;
   return (
     <>
       <Hero
@@ -25,6 +25,12 @@ export default function DashboardTab({ dashboard, onViewAll }) {
             <StatusBadge status={opening.status} />
             <Pill kind="blue">{pipeline.Shortlisted} shortlisted</Pill>
             <Pill>{pipeline.Interview} interviewing</Pill>
+            {fairness.checked > 0 && (
+              <Pill kind={fairness.to_review ? "amber" : "default"}>
+                {fairness.passed} of {plural(fairness.checked, "candidate")} passed the fairness check
+                {fairness.to_review > 0 && ` · ${fairness.to_review} to review`}
+              </Pill>
+            )}
             <span>{runs.length ? `Last ranked ${ago(runs[0].created_at)}` : "Not ranked yet"}</span>
             {opening.hiring_manager && <span className="ml-auto">Hiring manager: {opening.hiring_manager}</span>}
           </>

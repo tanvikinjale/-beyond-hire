@@ -5,6 +5,7 @@ import HiringProgress from "../components/candidate/HiringProgress.jsx";
 import InterviewKit from "../components/candidate/InterviewKit.jsx";
 import ScorePanel from "../components/candidate/ScorePanel.jsx";
 import Timeline from "../components/candidate/Timeline.jsx";
+import FairnessBadge from "../components/FairnessBadge.jsx";
 import { Button, DetailsList, PageLoading, Panel, Pill, StagePill } from "../components/ui.jsx";
 import { useCandidate } from "../hooks/useCandidate.js";
 import { formatDate } from "../lib/format.js";
@@ -61,6 +62,7 @@ function Header({ candidate: c }) {
           <h1 className="text-[32px] font-semibold leading-tight tracking-[-.035em] [overflow-wrap:anywhere]">{c.name}</h1>
           <StagePill stage={c.stage} />
           {c.rank && <Pill kind="blue">Rank #{c.rank}</Pill>}
+          <FairnessBadge check={c.fairness} />
         </div>
         <div className="mt-1.5 text-xs text-ink-3 [overflow-wrap:anywhere]">{contact.join("  ·  ")}</div>
       </div>

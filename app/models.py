@@ -8,7 +8,7 @@ from typing import Any, Optional
 
 from sqlalchemy import Double, ForeignKey, Index, Text, event, text
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 STAGES = ["New", "Shortlisted", "Interview", "Offer", "Hired", "Rejected"]
@@ -120,6 +120,9 @@ class Candidate(Base):
     stage: Mapped[Optional[str]] = _text("New")
     notes: Mapped[Optional[str]] = _text("")
     created_at: Mapped[Optional[str]]
+
+    # selectin: loaded together with the candidates, in one extra query for the whole list
+    fairness: Mapped[Optional["FairnessCheck"]] = relationship(lazy="selectin", viewonly=True)
 
 
 class CandidateEvent(Base):
