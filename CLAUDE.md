@@ -88,8 +88,8 @@ eval/
 Do this in small steps. The app must work at the end of every step.
 - [x] **0a. Postgres:** add `docker-compose.yml` (image `pgvector/pgvector:pg17`), `DATABASE_URL` in `.env.example`, and `sqlalchemy`, `psycopg[binary]`, `alembic` and `pgvector` in `requirements.txt`.
 - [x] **0b. Models:** write `app/models.py` matching every table in today's `SCHEMA` (`openings`, `runs`, `candidates`, `candidate_events`, `comments`, `cache`, plus the user/session tables in `auth.py`). Store JSON fields like `matched_skills` as `JSONB`. Create the first Alembic migration from it.
-- [ ] **0c. Swap the data layer:** replace the `q()`/`x()` calls in `main.py`, `auth.py`, `ranker.py` and `scoring.py` with SQLAlchemy sessions. Keep the API responses exactly the same, so the frontend doesn't notice the change.
-- [ ] **0d. Move old data:** write a one-time script `scripts/sqlite_to_postgres.py` that copies an existing `beyond_hire.db` into Postgres.
+- [x] **0c. Swap the data layer:** replace the `q()`/`x()` calls in `main.py`, `auth.py`, `ranker.py` and `scoring.py` with SQLAlchemy sessions. Keep the API responses exactly the same, so the frontend doesn't notice the change.
+- [x] **0d. Move old data:** write a one-time script `scripts/sqlite_to_postgres.py` that copies an existing `beyond_hire.db` into Postgres.
 - [ ] **0e. React app:** create `frontend/` with Vite and rebuild the pages one at a time (Login → Openings → Opening with its 3 tabs → Candidate → Resume Ranker → Team). Each page calls the same APIs the old page used. Keep the old `static/` pages until the React version of that page works, then delete them.
 - [ ] **0f. Serve and deploy:** FastAPI serves `frontend/dist`. Update `render.yaml` (Node build step, Render Postgres or Neon `DATABASE_URL`, `alembic upgrade head` before start).
 - **Done when:** every existing feature works in the React app on Postgres, both locally and on Render.
@@ -133,4 +133,4 @@ Do this in small steps. The app must work at the end of every step.
 - [ ] Put the eval results table and an architecture diagram in `README.md`.
 
 ## Current status
-- Phase 0: in progress. 0a and 0b done (the app still runs on SQLite until 0c). Next: 0c.   <!-- update this line as phases finish -->
+- Phase 0: in progress. 0a to 0d done (the app runs on Postgres locally). Next: 0e. Don't push to `main` until 0f: Render has no Postgres yet.   <!-- update this line as phases finish -->

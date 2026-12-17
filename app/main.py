@@ -1,5 +1,4 @@
 import io
-import json
 import re
 import shutil
 import uuid
@@ -11,13 +10,19 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from sqlalchemy import case, delete, func, select
+from sqlalchemy.exc import DataError
+from starlette.concurrency import run_in_threadpool
 
-from . import auth, config, db, ranker, scoring
+from . import auth, config, ranker, scoring
 from .auth import current_user, require_hr
+from .database import add_event, candidate_out, check_ready, now, session_scope
 from .extract import extract_bytes, clean
+from .models import STAGES, Candidate, CandidateEvent, Comment, Opening, Run, User
 
 app = FastAPI(title="Beyond Hire", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")
+check_ready()
 auth.bootstrap_admin()
 
 PUBLIC_PATHS = {"/login", "/api/auth/login", "/healthz", "/favicon.ico"}
@@ -30,7 +35,7 @@ def is_public(path):
 @app.middleware("http")
 async def auth_gate(request: Request, call_next):
     path = request.url.path
-    request.state.user = auth.user_from_request(request)
+    request.state.user = await run_in_threadpool(auth.user_from_request, request)
     if not request.state.user and not is_public(path):
         if path.startswith("/api/"):
             return JSONResponse({"detail": "Please sign in"}, status_code=401)
@@ -43,6 +48,12 @@ async def auth_gate(request: Request, call_next):
     if path.startswith("/api/"):
         resp.headers.setdefault("Cache-Control", "no-store")
     return resp
+
+
+@app.exception_handler(DataError)
+async def bad_value(request: Request, exc: DataError):
+    """Postgres refused a value, e.g. a number that is too big for its column."""
+    return JSONResponse({"detail": "One of the values is not valid"}, status_code=400)
 
 
 # ---------------- pages ----------------
@@ -136,8 +147,10 @@ def change_password(body: PasswordIn, request: Request, u=Depends(current_user))
     if not auth.verify_password(body.current, u["password_hash"]):
         raise HTTPException(400, "Current password is incorrect")
     auth.check_password_rules(body.new)
-    db.x("UPDATE users SET password_hash=?, must_change=0 WHERE id=?", (auth.hash_password(body.new), u["id"]))
-    auth.end_user_sessions(u["id"], except_token=request.cookies.get(auth.COOKIE))
+    with session_scope() as s:
+        user = s.get(User, u["id"])
+        user.password_hash, user.must_change = auth.hash_password(body.new), 0
+        auth.end_user_sessions(s, u["id"], except_token=request.cookies.get(auth.COOKIE))
     return {"ok": True}
 
 
@@ -157,7 +170,9 @@ class UserPatch(BaseModel):
 
 @app.get("/api/users")
 def list_users(u=Depends(require_hr)):
-    return [auth.public_user(r) for r in db.q("SELECT * FROM users ORDER BY active DESC, role, name")]
+    with session_scope() as s:
+        users = s.scalars(select(User).order_by(User.active.desc(), User.role, User.name.collate("C"), User.id))
+        return [auth.public_user(r.to_dict()) for r in users]
 
 
 @app.post("/api/users")
@@ -167,33 +182,35 @@ def add_user(body: UserIn, u=Depends(require_hr)):
 
 @app.patch("/api/users/{uid}")
 def update_user(uid: int, body: UserPatch, u=Depends(require_hr)):
-    target = db.q("SELECT * FROM users WHERE id=?", (uid,), one=True)
-    if not target:
-        raise HTTPException(404, "User not found")
-    demoting_self = uid == u["id"] and ((body.role and body.role != "HR") or body.active is False)
-    if demoting_self:
-        raise HTTPException(400, "You can't remove your own HR access. Ask another HR user.")
-    if body.role is not None:
-        if body.role not in auth.ROLES:
-            raise HTTPException(400, "Role must be HR or Interviewer")
-        db.x("UPDATE users SET role=? WHERE id=?", (body.role, uid))
-    if body.name is not None and body.name.strip():
-        db.x("UPDATE users SET name=? WHERE id=?", (body.name.strip(), uid))
-    if body.active is not None:
-        db.x("UPDATE users SET active=? WHERE id=?", (1 if body.active else 0, uid))
-        if not body.active:
-            auth.end_user_sessions(uid)
-    if body.password:
-        auth.check_password_rules(body.password)
-        db.x("UPDATE users SET password_hash=?, must_change=1 WHERE id=?", (auth.hash_password(body.password), uid))
-        auth.end_user_sessions(uid)
-    return auth.public_user(db.q("SELECT * FROM users WHERE id=?", (uid,), one=True))
+    with session_scope() as s:
+        target = s.get(User, uid)
+        if not target:
+            raise HTTPException(404, "User not found")
+        demoting_self = uid == u["id"] and ((body.role and body.role != "HR") or body.active is False)
+        if demoting_self:
+            raise HTTPException(400, "You can't remove your own HR access. Ask another HR user.")
+        if body.role is not None:
+            if body.role not in auth.ROLES:
+                raise HTTPException(400, "Role must be HR or Interviewer")
+            target.role = body.role
+        if body.name is not None and body.name.strip():
+            target.name = body.name.strip()
+        if body.active is not None:
+            target.active = 1 if body.active else 0
+            if not body.active:
+                auth.end_user_sessions(s, uid)
+        if body.password:
+            auth.check_password_rules(body.password)
+            target.password_hash, target.must_change = auth.hash_password(body.password), 1
+            auth.end_user_sessions(s, uid)
+        s.flush()
+        return auth.public_user(target.to_dict())
 
 
 @app.get("/api/config")
 def api_config():
     return {"gemini": config.gemini_enabled(), "model": config.GEMINI_MODEL if config.gemini_enabled() else "local",
-            "weights": [config.W_LLM, config.W_EMBED, config.W_ACADEMIC], "stages": db.STAGES,
+            "weights": [config.W_LLM, config.W_EMBED, config.W_ACADEMIC], "stages": STAGES,
             "lite_model": (config.GEMINI_FALLBACK_MODELS or [config.GEMINI_MODEL])[0]}
 
 
@@ -226,59 +243,66 @@ class OpeningPatch(BaseModel):
     description: Optional[str] = None
 
 
-def _get_opening(oid):
-    o = db.q("SELECT * FROM openings WHERE id=?", (oid,), one=True)
+def _get_opening(s, oid):
+    o = s.get(Opening, oid)
     if not o:
         raise HTTPException(404, "Opening not found")
     return o
 
 
-STAGE_SQL = ", ".join(f"SUM(CASE WHEN stage='{s}' THEN 1 ELSE 0 END) AS \"{s}\"" for s in db.STAGES)
+# one "how many candidates are in this stage" column per stage
+STAGE_COUNTS = [func.count(Candidate.id).filter(Candidate.stage == st) for st in STAGES]
+BEST_FIRST = (Candidate.final_score.desc().nulls_last(), Candidate.id)
 
 
 @app.get("/api/openings")
 def list_openings():
-    rows = db.q(f"""SELECT o.*, COUNT(c.id) AS candidates, {STAGE_SQL}
-                    FROM openings o LEFT JOIN candidates c ON c.opening_id=o.id
-                    GROUP BY o.id ORDER BY CASE o.status WHEN 'Open' THEN 0 WHEN 'On hold' THEN 1 ELSE 2 END, o.created_at DESC""")
-    for r in rows:
-        r["pipeline"] = {s: r.pop(s) or 0 for s in db.STAGES}
-    return rows
+    status_order = case((Opening.status == "Open", 0), (Opening.status == "On hold", 1), else_=2)
+    with session_scope() as s:
+        rows = s.execute(select(Opening, func.count(Candidate.id), *STAGE_COUNTS)
+                         .outerjoin(Candidate, Candidate.opening_id == Opening.id)
+                         .group_by(Opening.id).order_by(status_order, Opening.created_at.desc(), Opening.id))
+        return [{**o.to_dict(), "candidates": total, "pipeline": dict(zip(STAGES, counts))}
+                for o, total, *counts in rows]
 
 
 @app.post("/api/openings")
 def create_opening(body: OpeningIn, u=Depends(require_hr)):
     if not body.title.strip():
         raise HTTPException(400, "Title is required")
-    d = body.model_dump()
-    t = db.now()
-    oid = db.x(f"INSERT INTO openings({','.join(d)}, created_at, updated_at) VALUES({','.join('?' * len(d))},?,?)",
-               (*d.values(), t, t))
-    return _get_opening(oid)
+    t = now()
+    with session_scope() as s:
+        o = Opening(**body.model_dump(), created_at=t, updated_at=t)
+        s.add(o)
+        s.flush()  # sends the INSERT now, so the new id is available
+        return o.to_dict()
 
 
 @app.get("/api/openings/{oid}")
 def get_opening(oid: int):
-    return _get_opening(oid)
+    with session_scope() as s:
+        return _get_opening(s, oid).to_dict()
 
 
 @app.patch("/api/openings/{oid}")
 def update_opening(oid: int, body: OpeningPatch, u=Depends(require_hr)):
-    _get_opening(oid)
     d = {k: v for k, v in body.model_dump().items() if v is not None}
-    if d:
-        db.x(f"UPDATE openings SET {', '.join(f'{k}=?' for k in d)}, updated_at=? WHERE id=?", (*d.values(), db.now(), oid))
-    return _get_opening(oid)
+    with session_scope() as s:
+        o = _get_opening(s, oid)
+        if d:
+            for k, v in d.items():
+                setattr(o, k, v)
+            o.updated_at = now()
+            s.flush()
+        return o.to_dict()
 
 
 @app.delete("/api/openings/{oid}")
 def delete_opening(oid: int, u=Depends(require_hr)):
-    _get_opening(oid)
-    db.x("DELETE FROM comments WHERE candidate_id IN (SELECT id FROM candidates WHERE opening_id=?)", (oid,))
-    db.x("DELETE FROM candidate_events WHERE candidate_id IN (SELECT id FROM candidates WHERE opening_id=?)", (oid,))
-    db.x("DELETE FROM candidates WHERE opening_id=?", (oid,))
-    db.x("DELETE FROM runs WHERE opening_id=?", (oid,))
-    db.x("DELETE FROM openings WHERE id=?", (oid,))
+    with session_scope() as s:
+        _get_opening(s, oid)
+        # the database also deletes its runs, candidates, events and comments (ON DELETE CASCADE)
+        s.execute(delete(Opening).where(Opening.id == oid))
     shutil.rmtree(config.RESUME_DIR / str(oid), ignore_errors=True)
     return {"ok": True}
 
@@ -317,36 +341,33 @@ def generate_jd(body: JDGenIn, u=Depends(require_hr)):
 
 @app.get("/api/openings/{oid}/dashboard")
 def dashboard(oid: int):
-    o = _get_opening(oid)
-    counts = db.q(f"SELECT COUNT(*) AS total, {STAGE_SQL}, AVG(final_score) AS avg_score, "
-                  "SUM(CASE WHEN final_score IS NOT NULL THEN 1 ELSE 0 END) AS scored FROM candidates WHERE opening_id=?",
-                  (oid,), one=True)
-    pipeline = {s: counts.get(s) or 0 for s in db.STAGES}
-    top = [db.candidate_out(r) for r in db.q(
-        "SELECT * FROM candidates WHERE opening_id=? AND final_score IS NOT NULL AND stage!='Rejected' "
-        "ORDER BY final_score DESC LIMIT 5", (oid,))]
-    runs = db.q("SELECT * FROM runs WHERE opening_id=? ORDER BY created_at DESC LIMIT 10", (oid,))
-    for r in runs:
-        r["stats"] = json.loads(r["stats"] or "{}")
+    with session_scope() as s:
+        o = _get_opening(s, oid).to_dict()
+        total, scored, avg_score, *counts = s.execute(
+            select(func.count(), func.count(Candidate.final_score), func.avg(Candidate.final_score), *STAGE_COUNTS)
+            .where(Candidate.opening_id == oid)).one()
+        top = [candidate_out(c) for c in s.scalars(
+            select(Candidate).where(Candidate.opening_id == oid, Candidate.final_score.is_not(None),
+                                    Candidate.stage != "Rejected").order_by(*BEST_FIRST).limit(5))]
+        runs = [{**r.to_dict(), "stats": r.stats or {}} for r in s.scalars(
+            select(Run).where(Run.opening_id == oid).order_by(Run.created_at.desc()).limit(10))]
     created = datetime.fromisoformat(o["created_at"])
     days_open = (datetime.now(timezone.utc) - created).days
-    return {"opening": o, "total": counts["total"] or 0, "scored": counts["scored"] or 0,
-            "avg_score": round(counts["avg_score"], 1) if counts["avg_score"] is not None else None,
-            "pipeline": pipeline, "top": top, "runs": runs, "days_open": days_open}
+    return {"opening": o, "total": total, "scored": scored,
+            "avg_score": round(avg_score, 1) if avg_score is not None else None,
+            "pipeline": dict(zip(STAGES, counts)), "top": top, "runs": runs, "days_open": days_open}
 
 
 # ---------------- candidates ----------------
 @app.get("/api/openings/{oid}/candidates")
 def list_candidates(oid: int, run: Optional[str] = None, stage: Optional[str] = None):
-    sql, params = "SELECT * FROM candidates WHERE opening_id=?", [oid]
+    stmt = select(Candidate).where(Candidate.opening_id == oid)
     if run:
-        sql += " AND run_id=?"
-        params.append(run)
+        stmt = stmt.where(Candidate.run_id == run)
     if stage:
-        sql += " AND stage=?"
-        params.append(stage)
-    sql += " ORDER BY final_score IS NULL, final_score DESC, id"
-    return [db.candidate_out(r) for r in db.q(sql, params)]
+        stmt = stmt.where(Candidate.stage == stage)
+    with session_scope() as s:
+        return [candidate_out(c) for c in s.scalars(stmt.order_by(*BEST_FIRST))]
 
 
 class CandidatePatch(BaseModel):
@@ -355,39 +376,52 @@ class CandidatePatch(BaseModel):
     note: str = ""    # optional reason, saved as a comment on the stage change
 
 
-def _get_candidate(cid):
-    c = db.q("SELECT * FROM candidates WHERE id=?", (cid,), one=True)
+def _get_candidate(s, cid):
+    c = s.get(Candidate, cid)
     if not c:
         raise HTTPException(404, "Candidate not found")
     return c
 
 
+def _add_comment(s, cid, u, stage, text):
+    m = Comment(candidate_id=cid, author=u["name"], role=u["role"], stage=stage, body=text, created_at=now(), user_id=u["id"])
+    s.add(m)
+    s.flush()
+    return m
+
+
 @app.patch("/api/candidates/{cid}")
 def update_candidate(cid: int, body: CandidatePatch, u=Depends(current_user)):
-    cur = _get_candidate(cid)
-    if body.stage is not None and body.stage not in db.STAGES:
-        raise HTTPException(400, "Invalid stage")
-    actor = u["name"]
-    if body.stage is not None and body.stage != cur["stage"]:
-        db.x("UPDATE candidates SET stage=? WHERE id=?", (body.stage, cid))
-        db.add_event(cid, "stage", cur["stage"], body.stage, actor, body.note.strip()[:2000])
-        if body.note.strip():
-            db.x("INSERT INTO comments(candidate_id, author, role, stage, body, created_at, user_id) VALUES(?,?,?,?,?,?,?)",
-                 (cid, actor, u["role"], body.stage, body.note.strip()[:2000], db.now(), u["id"]))
-    if body.notes is not None:
-        db.x("UPDATE candidates SET notes=? WHERE id=?", (body.notes, cid))
-    return db.candidate_out(_get_candidate(cid))
+    with session_scope() as s:
+        c = _get_candidate(s, cid)
+        if body.stage is not None and body.stage not in STAGES:
+            raise HTTPException(400, "Invalid stage")
+        if body.stage is not None and body.stage != c.stage:
+            note = body.note.strip()[:2000]
+            add_event(s, cid, "stage", c.stage, body.stage, u["name"], note)
+            c.stage = body.stage
+            if note:
+                _add_comment(s, cid, u, body.stage, note)
+        if body.notes is not None:
+            c.notes = body.notes
+        s.flush()
+        return candidate_out(c)
 
 
 @app.get("/api/candidates/{cid}")
 def candidate_detail(cid: int):
-    c = db.candidate_out(_get_candidate(cid))
-    c["opening"] = db.q("SELECT id, title, department, status FROM openings WHERE id=?", (c["opening_id"],), one=True)
-    c["events"] = db.q("SELECT * FROM candidate_events WHERE candidate_id=? ORDER BY created_at, id", (cid,))
-    c["comments"] = db.q("SELECT * FROM comments WHERE candidate_id=? ORDER BY created_at DESC, id DESC", (cid,))
-    # neighbours within the opening for prev/next navigation
-    ids = [r["id"] for r in db.q("SELECT id FROM candidates WHERE opening_id=? ORDER BY final_score IS NULL, final_score DESC, id",
-                                 (c["opening_id"],))]
+    with session_scope() as s:
+        row = _get_candidate(s, cid)
+        c = candidate_out(row)
+        o = s.get(Opening, row.opening_id)
+        c["opening"] = {"id": o.id, "title": o.title, "department": o.department, "status": o.status}
+        c["events"] = [e.to_dict() for e in s.scalars(
+            select(CandidateEvent).where(CandidateEvent.candidate_id == cid)
+            .order_by(CandidateEvent.created_at, CandidateEvent.id))]
+        c["comments"] = [m.to_dict() for m in s.scalars(
+            select(Comment).where(Comment.candidate_id == cid).order_by(Comment.created_at.desc(), Comment.id.desc()))]
+        # neighbours within the opening for prev/next navigation
+        ids = s.scalars(select(Candidate.id).where(Candidate.opening_id == row.opening_id).order_by(*BEST_FIRST)).all()
     i = ids.index(cid)
     c["prev_id"] = ids[i - 1] if i > 0 else None
     c["next_id"] = ids[i + 1] if i < len(ids) - 1 else None
@@ -401,40 +435,41 @@ class CommentIn(BaseModel):
 
 @app.post("/api/candidates/{cid}/comments")
 def add_comment(cid: int, body: CommentIn, u=Depends(current_user)):
-    c = _get_candidate(cid)
-    text = body.body.strip()
-    if not text:
-        raise HTTPException(400, "Comment is empty")
-    mid = db.x("INSERT INTO comments(candidate_id, author, role, stage, body, created_at, user_id) VALUES(?,?,?,?,?,?,?)",
-               (cid, u["name"], u["role"], c["stage"], text[:5000], db.now(), u["id"]))
-    return db.q("SELECT * FROM comments WHERE id=?", (mid,), one=True)
+    with session_scope() as s:
+        c = _get_candidate(s, cid)
+        text = body.body.strip()
+        if not text:
+            raise HTTPException(400, "Comment is empty")
+        return _add_comment(s, cid, u, c.stage, text[:5000]).to_dict()
 
 
 @app.delete("/api/comments/{mid}")
 def delete_comment(mid: int, u=Depends(current_user)):
-    m = db.q("SELECT * FROM comments WHERE id=?", (mid,), one=True)
-    if not m:
-        raise HTTPException(404, "Comment not found")
-    if u["role"] != "HR" and m.get("user_id") != u["id"]:
-        raise HTTPException(403, "You can only delete your own comments")
-    db.x("DELETE FROM comments WHERE id=?", (mid,))
+    with session_scope() as s:
+        m = s.get(Comment, mid)
+        if not m:
+            raise HTTPException(404, "Comment not found")
+        if u["role"] != "HR" and m.user_id != u["id"]:
+            raise HTTPException(403, "You can only delete your own comments")
+        s.delete(m)
     return {"ok": True}
 
 
 @app.delete("/api/candidates/{cid}")
 def delete_candidate(cid: int, u=Depends(require_hr)):
-    db.x("DELETE FROM comments WHERE candidate_id=?", (cid,))
-    db.x("DELETE FROM candidate_events WHERE candidate_id=?", (cid,))
-    db.x("DELETE FROM candidates WHERE id=?", (cid,))
+    with session_scope() as s:
+        # the database also deletes the candidate's events and comments (ON DELETE CASCADE)
+        s.execute(delete(Candidate).where(Candidate.id == cid))
     return {"ok": True}
 
 
 @app.get("/api/candidates/{cid}/resume")
 def candidate_resume(cid: int):
-    c = db.q("SELECT resume_path FROM candidates WHERE id=?", (cid,), one=True)
-    if not c or not c["resume_path"]:
+    with session_scope() as s:
+        path = s.scalar(select(Candidate.resume_path).where(Candidate.id == cid))
+    if not path:
         raise HTTPException(404, "No resume stored")
-    p = Path(c["resume_path"]).resolve()
+    p = Path(path).resolve()
     if config.RESUME_DIR.resolve() not in p.parents or not p.exists():
         raise HTTPException(404, "Resume file missing")
     return FileResponse(p, filename=p.name, content_disposition_type="inline")
@@ -473,7 +508,7 @@ async def rank(oid: int,
                w_academic: float = Form(config.W_ACADEMIC),
                speed: str = Form("balanced"),
                u=Depends(require_hr)):
-    o = _get_opening(oid)
+    o = get_opening(oid)
     jd = (jd_text or o["description"] or "").strip()
     if len(jd) < 50:
         raise HTTPException(400, "Job description must be at least 50 characters. Add it on the opening's Job Description tab.")
@@ -506,7 +541,7 @@ def export(oid: int, run: Optional[str] = None):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
 
-    o = _get_opening(oid)
+    o = get_opening(oid)
     cands = list_candidates(oid, run)
     wb = Workbook()
     cols = ["Rank", "Name", "Email", "Phone", "Branch", "CGPA", "Stage", "Final Score", "AI Fit", "Skills",

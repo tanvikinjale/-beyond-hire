@@ -1,19 +1,45 @@
 """Database tables as Python classes (SQLAlchemy 2.0).
 
-These match the SQLite tables in db.py and auth.py column for column, except that JSON stored as text
-there is real JSONB here. Timestamps stay ISO-8601 text and flags stay 0/1 so API responses don't change.
+Timestamps are ISO-8601 text and flags are 0/1, because that is what the API has always returned.
 
 After changing this file:  alembic revision --autogenerate -m "what changed"
 """
 from typing import Any, Optional
 
-from sqlalchemy import Double, ForeignKey, Index, Text, text
+from sqlalchemy import Double, ForeignKey, Index, Text, event, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
+STAGES = ["New", "Shortlisted", "Interview", "Offer", "Hired", "Rejected"]
+
+
 class Base(DeclarativeBase):
     type_annotation_map = {str: Text, float: Double}
+
+    def to_dict(self):
+        return {c.key: getattr(self, c.key) for c in self.__table__.columns}
+
+
+def strip_nul(v):
+    """Remove NUL characters, which messy resumes and sheets can contain and Postgres refuses to store."""
+    if isinstance(v, str):
+        return v.replace("\x00", "")
+    if isinstance(v, list):
+        return [strip_nul(i) for i in v]
+    if isinstance(v, dict):
+        return {strip_nul(k): strip_nul(i) for k, i in v.items()}
+    return v
+
+
+@event.listens_for(Base, "before_insert", propagate=True)
+@event.listens_for(Base, "before_update", propagate=True)
+def _clean_row(mapper, connection, row):
+    for key, value in list(row.__dict__.items()):
+        if key in mapper.columns and isinstance(value, (str, list, dict)):
+            cleaned = strip_nul(value)
+            if cleaned != value:
+                setattr(row, key, cleaned)
 
 
 def _text(default):

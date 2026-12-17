@@ -16,7 +16,7 @@ from typing import List
 
 from pydantic import BaseModel, Field
 
-from . import config, db
+from . import config, database
 
 
 # =================== shared ===================
@@ -104,7 +104,7 @@ def gemini_embed(texts, task_type, log):
     todo = []
     for i, t in enumerate(texts):
         t = t[:6000]
-        hit = db.cache_get(_key("emb", config.EMBED_MODEL, task_type, t))
+        hit = database.cache_get(_key("emb", config.EMBED_MODEL, task_type, t))
         if hit:
             out[i] = hit
         else:
@@ -127,7 +127,7 @@ def gemini_embed(texts, task_type, log):
                 raise
         for (i, t), emb in zip(chunk, res.embeddings):
             out[i] = list(emb.values)
-            db.cache_set(_key("emb", config.EMBED_MODEL, task_type, t), out[i])
+            database.cache_set(_key("emb", config.EMBED_MODEL, task_type, t), out[i])
     return out
 
 
@@ -141,7 +141,7 @@ def gemini_review(jd, resume, model, thinking="low", timeout_s=45):
 
     resume = resume[:15000]
     ck = _key("llm", model, jd, resume)
-    hit = db.cache_get(ck)
+    hit = database.cache_get(ck)
     if hit:
         return hit, True
     prompt = f"<job_description>\n{jd}\n</job_description>\n\n<resume>\n{resume}\n</resume>"
@@ -167,7 +167,7 @@ def gemini_review(jd, resume, model, thinking="low", timeout_s=45):
         raise
     parsed = resp.parsed if isinstance(resp.parsed, ResumeScore) else ResumeScore(**json.loads(resp.text))
     data = parsed.model_dump()
-    db.cache_set(ck, data)
+    database.cache_set(ck, data)
     return data, False
 
 

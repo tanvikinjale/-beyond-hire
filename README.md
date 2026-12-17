@@ -26,17 +26,25 @@ Internal hiring system for Beyond, used by HR and interviewers.
 
 ## Run locally
 
+Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/), open and showing **Engine running**.
+
 ```powershell
+docker compose up -d db              # Postgres + pgvector on port 5433
 python -m venv .venv
 .\.venv\Scripts\pip install -r requirements.txt
 copy .env.example .env               # add GEMINI_API_KEY for AI scoring
+.\.venv\Scripts\python -m alembic upgrade head   # create/update the tables
 .\.venv\Scripts\python -m app.create_user   # create your first HR account
 .\run.ps1                            # http://localhost:8000
 ```
 
-Data is stored in `data/beyond_hire.db` (SQLite). Uploaded resumes go to `data/resumes/`.
+Data is stored in Postgres, in a Docker volume. Uploaded resumes go to `data/resumes/`.
+
+**Moving from the old SQLite version?** After `alembic upgrade head`, and before creating any users, run `.\.venv\Scripts\python -m scripts.sqlite_to_postgres` once. It copies `data/beyond_hire.db` into Postgres and leaves the old file unchanged.
 
 ## Deploy to Render
+
+> **Not updated for Postgres yet** (Phase 0f in `CLAUDE.md`). Don't deploy this version until `render.yaml` sets a `DATABASE_URL` and runs the migrations.
 
 `render.yaml` sets up a web service with a **1 GB persistent disk** at `/var/data`, which holds the database and resumes. The Starter plan costs about $7/month plus about $0.25/month for the disk. The free plan can't be used because it has no disk, so all data would be lost on every restart.
 

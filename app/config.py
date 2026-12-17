@@ -11,7 +11,7 @@ DATA_DIR = Path(os.getenv("DATA_DIR") or (ROOT / "data"))
 # Send cookies only over HTTPS when deployed (set COOKIE_SECURE=1 on Render)
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "0") == "1"
 RESUME_DIR = DATA_DIR / "resumes"
-DB_PATH = DATA_DIR / "beyond_hire.db"
+DB_PATH = DATA_DIR / "beyond_hire.db"  # old SQLite file, only read by scripts/sqlite_to_postgres.py
 STATIC_DIR = ROOT / "static"
 
 for d in (DATA_DIR, RESUME_DIR):
