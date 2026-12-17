@@ -24,6 +24,7 @@ Internal hiring system for Beyond, used by HR and interviewers.
    - The kit has about 8 questions aimed at the candidate's missing skills and concerns, each with what a good answer looks like. The AI isn't given their name, contact details or college.
    - It's written in the background when someone is shortlisted. HR can also create or regenerate it. Without Gemini, it uses template questions.
 5. **Inbox** (`/inbox`, HR only): agents can only suggest changes such as a stage move. Nothing happens until HR approves, edits or rejects the suggestion, and every decision is logged. To try it, run `.\.venv\Scripts\python -m scripts.add_test_action`.
+   - **Scheduler agent**: when a candidate moves to Interview, it suggests three times when all the opening's interviewers are free. HR picks one in the inbox, and only then is it booked. Interviewers must be entered on the opening by the name or email they have in Team & access. The calendar is inside the app, not Google Calendar, and nobody is notified yet. To fill it with made-up meetings, run `.\.venv\Scripts\python -m scripts.add_practice_meetings`. Office hours use `TIMEZONE` in `.env`.
 
 **Accounts & roles**: everyone signs in with email and password. HR admins manage people on **Team & access** (`/team`).
 - **HR** can create and edit openings, run the ranker, generate JDs and manage the team.

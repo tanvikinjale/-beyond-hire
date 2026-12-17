@@ -42,6 +42,9 @@ export default function Timeline({ candidate }) {
           if (event.kind === "agent") {
             return <Item key={key} at={at} colour="#8b5cf6" note={event.note}><b className="text-ink">✦ {event.actor}</b></Item>;
           }
+          if (event.kind === "interview") {
+            return <Item key={key} at={at} colour={GREY} note={event.note}><b className="text-ink">{event.actor}</b></Item>;
+          }
           return (
             <Item key={key} at={at} colour={STAGE_COLORS[event.to_stage] ?? GREY} note={event.note}>
               Moved {event.from_stage && <>from <b className="text-ink">{event.from_stage}</b> </>}to <b className="text-ink">{event.to_stage}</b>

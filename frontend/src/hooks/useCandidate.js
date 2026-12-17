@@ -27,6 +27,7 @@ export function useMoveCandidate(candidate) {
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: key(candidate.id) }),
         queryClient.invalidateQueries({ queryKey: ["openings"] }),
+        queryClient.invalidateQueries({ queryKey: ["inbox"] }), // a move can make an agent suggest something
       ]);
     },
   });
@@ -37,6 +38,24 @@ export function useCreateKit(candidateId) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => api(`/api/candidates/${candidateId}/interview-kit`, { method: "POST" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(candidateId) }),
+  });
+}
+
+/** Ask the scheduler agent to put three possible interview times in the inbox. */
+export function useSuggestTimes(candidateId) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api(`/api/candidates/${candidateId}/interview-times`, { method: "POST" }),
+    // Also after an error: it may mean someone else has just done it
+    onSettled: () => Promise.all([key(candidateId), ["inbox"]].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+  });
+}
+
+export function useCancelInterview(candidateId) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (interviewId) => api(`/api/interviews/${interviewId}`, { method: "DELETE" }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key(candidateId) }),
   });
 }

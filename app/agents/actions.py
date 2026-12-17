@@ -5,14 +5,16 @@ An agent calls propose(). Nothing else happens until HR calls approve() or rejec
 To add a kind of action: write its payload model, write a function that carries it out, and add both to ACTIONS.
 """
 import logging
-from typing import Literal
+from datetime import datetime, timedelta, timezone
+from typing import List, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
 from .. import pipeline
 from ..database import add_event, now
-from ..models import STAGES, AgentAction, Candidate, FairnessCheck
+from ..models import STAGES, AgentAction, CalendarEvent, Candidate, FairnessCheck, Interview, User
+from . import scheduler
 
 log = logging.getLogger(__name__)
 
@@ -25,9 +27,17 @@ class AlreadyDecided(ActionError):
     pass
 
 
+class ChooseAgain(ActionError):
+    """HR can solve this by choosing something else, so the suggestion stays in the inbox."""
+
+
 # ---------------- the kinds of action ----------------
 class Payload(BaseModel):
     model_config = ConfigDict(extra="forbid")  # refuse fields we don't know, so a typo can't pass silently
+
+    def describe_change(self, field, old):
+        """How the inbox words an edit HR made before approving."""
+        return f'{field} was "{old}"' if old else f"{field} was empty"
 
 
 class ChangeStage(Payload):
@@ -54,10 +64,60 @@ def review_fairness(s, action, payload, approver):
               " · ".join(filter(None, [f"{approver} reviewed the fairness gap", payload.note.strip()])))
 
 
+class Person(Payload):
+    id: int
+    name: str
+
+
+class ScheduleInterview(Payload):
+    slots: List[AwareDatetime] = Field(max_length=10)  # the suggested times
+    start: AwareDatetime  # the one HR picked
+    minutes: int = Field(ge=15, le=240)
+    interviewers: List[Person] = Field(min_length=1, max_length=10)
+    note: str = Field("", max_length=2000)
+
+    def describe_change(self, field, old):
+        if field == "start":
+            return None if self.start in self.slots else "HR entered a different time"
+        if field == "note":
+            return None  # HR's own words, they are on the timeline
+        return super().describe_change(field, old)
+
+
+def schedule_interview(s, action, payload, approver):
+    c = s.get(Candidate, action.candidate_id, with_for_update=True)
+    if c.stage in ("Hired", "Rejected"):
+        raise ActionError(f"{c.name} is in {c.stage}")
+    if scheduler.next_interview(s, c.id):
+        raise ActionError(f"{c.name} already has an interview booked")
+    if payload.start <= datetime.now(timezone.utc):
+        raise ChooseAgain("That time has passed. Choose another one.")
+    # The locks make two bookings for the same person wait for each other, so both can't take the same time.
+    # They are always taken in the same order (by id), so the two can't end up waiting for each other forever.
+    ids = {p.id for p in payload.interviewers}
+    people = s.scalars(select(User).where(User.id.in_(ids), User.active == 1).order_by(User.id).with_for_update()).all()
+    if len(people) != len(ids):
+        raise ActionError("One of the interviewers no longer has an active account. Suggest new times on the candidate's page.")
+    end = payload.start + timedelta(minutes=payload.minutes)
+    busy = {user_id for user_id, *_ in scheduler.busy_times(s, ids, payload.start, end)}
+    if busy:
+        names = ", ".join(p.name for p in people if p.id in busy)
+        raise ChooseAgain(f"{names} {'is' if len(busy) == 1 else 'are'} busy at that time. Choose another one.")
+    interview = Interview(candidate_id=c.id, starts_at=payload.start, ends_at=end, booked_by=approver, created_at=now())
+    s.add(interview)
+    s.flush()
+    s.add_all(CalendarEvent(user_id=p.id, interview_id=interview.id, starts_at=payload.start, ends_at=end,
+                            title=f"Interview: {c.name}") for p in people)
+    booked = f"Interview booked for {scheduler.when(payload.start, payload.minutes)} with {', '.join(p.name for p in people)}"
+    add_event(s, c.id, "agent", None, None, action.agent,
+              " · ".join(filter(None, [booked, payload.note.strip(), f"Approved by {approver}"])))
+
+
 # action type -> (what its payload must look like, the function that carries it out)
 ACTIONS = {
     "change_stage": (ChangeStage, change_stage),
     "review_fairness": (ReviewFairness, review_fairness),
+    "schedule_interview": (ScheduleInterview, schedule_interview),
 }
 
 
@@ -74,7 +134,7 @@ def _check(action_type, payload):
 def propose(s, *, agent, action_type, candidate, payload, reason=""):
     """Put a suggestion in HR's inbox. This is the only thing an agent may do by itself."""
     action = AgentAction(opening_id=candidate.opening_id, candidate_id=candidate.id, agent=agent, action_type=action_type,
-                         payload=_check(action_type, payload).model_dump(), reason=reason, status="pending", created_at=now())
+                         payload=_check(action_type, payload).model_dump(mode="json"), reason=reason, status="pending", created_at=now())
     s.add(action)
     s.flush()
     return action
@@ -96,16 +156,18 @@ def approve(s, action_id, approver, edited=None):
     if not action:
         return None
     payload = _check(action.action_type, action.payload if edited is None else edited)
-    new = payload.model_dump()
-    changed = [f'{k} was "{v}"' if v else f"{k} was empty" for k, v in action.payload.items() if new[k] != v]
-    if changed:
-        action.note = f"Edited before approval: {', '.join(changed)}"
-        action.payload = new
+    new = payload.model_dump(mode="json")  # mode="json": dates become text, as they are stored
+    changed = [payload.describe_change(k, v) for k, v in action.payload.items() if new[k] != v]
+    if any(changed):
+        action.note = f"Edited before approval: {', '.join(filter(None, changed))}"
+    action.payload = new
     action.decided_by, action.decided_at = approver, now()
     try:
         with s.begin_nested():  # if it fails halfway, undo its changes but still save that it failed
             ACTIONS[action.action_type][1](s, action, payload, approver)
         action.status = "done"
+    except ChooseAgain:
+        raise  # undoes everything, including the decision
     except ActionError as e:
         action.status, action.note = "failed", str(e)
     except Exception:

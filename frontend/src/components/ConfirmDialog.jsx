@@ -4,7 +4,7 @@ import Dialog from "./Dialog.jsx";
 import { Button, ErrorBox } from "./ui.jsx";
 
 /** "Are you sure?" for things that can't be undone. onConfirm does the work; if it fails, the error shows here. */
-export default function ConfirmDialog({ title, confirmLabel, onConfirm, onClose, children }) {
+export default function ConfirmDialog({ title, confirmLabel, cancelLabel = "Cancel", onConfirm, onClose, children }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -24,7 +24,7 @@ export default function ConfirmDialog({ title, confirmLabel, onConfirm, onClose,
       <div className="mb-5 text-ink-2 [overflow-wrap:anywhere]">{children}</div>
       {error && <ErrorBox>{error}</ErrorBox>}
       <div className="flex justify-end gap-2">
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{cancelLabel}</Button>
         <Button kind="danger" onClick={confirm} disabled={busy}>{busy ? "Working…" : confirmLabel}</Button>
       </div>
     </Dialog>
