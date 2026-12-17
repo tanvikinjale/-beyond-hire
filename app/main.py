@@ -9,16 +9,17 @@ from typing import List, Optional
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import case, delete, func, select
 from sqlalchemy.exc import DataError
 from starlette.concurrency import run_in_threadpool
 
-from . import auth, config, ranker, scoring
+from . import auth, config, pipeline, ranker, scoring
+from .agents import actions, interview_kit
 from .auth import current_user, require_hr
-from .database import add_event, candidate_out, check_ready, now, session_scope
+from .database import candidate_out, check_ready, now, session_scope
 from .extract import extract_bytes, clean
-from .models import STAGES, Candidate, CandidateEvent, Comment, Opening, Run, User
+from .models import STAGES, AgentAction, Candidate, CandidateEvent, Comment, Opening, Run, User
 
 app = FastAPI(title="Beyond Hire", docs_url=None, redoc_url=None, openapi_url=None)
 check_ready()
@@ -354,8 +355,7 @@ def update_candidate(cid: int, body: CandidatePatch, u=Depends(current_user)):
             raise HTTPException(400, "Invalid stage")
         if body.stage is not None and body.stage != c.stage:
             note = body.note.strip()[:2000]
-            add_event(s, cid, "stage", c.stage, body.stage, u["name"], note)
-            c.stage = body.stage
+            pipeline.move(s, c, body.stage, u["name"], note)
             if note:
                 _add_comment(s, cid, u, body.stage, note)
         if body.notes is not None:
@@ -376,6 +376,9 @@ def candidate_detail(cid: int):
             .order_by(CandidateEvent.created_at, CandidateEvent.id))]
         c["comments"] = [m.to_dict() for m in s.scalars(
             select(Comment).where(Comment.candidate_id == cid).order_by(Comment.created_at.desc(), Comment.id.desc()))]
+        kit = interview_kit.latest(s, cid)
+        c["interview_kit"] = kit.to_dict() if kit else None
+        c["interview_kit_pending"] = interview_kit.is_being_written(cid)
         # neighbours within the opening for prev/next navigation
         ids = s.scalars(select(Candidate.id).where(Candidate.opening_id == row.opening_id).order_by(*BEST_FIRST)).all()
     i = ids.index(cid)
@@ -383,6 +386,18 @@ def candidate_detail(cid: int):
     c["next_id"] = ids[i + 1] if i < len(ids) - 1 else None
     c["position"], c["of"] = i + 1, len(ids)
     return c
+
+
+@app.post("/api/candidates/{cid}/interview-kit")
+def create_interview_kit(cid: int, u=Depends(require_hr)):
+    """Write new interview questions. With Gemini this can take up to a minute."""
+    try:
+        kit = interview_kit.create(cid, u["name"])
+    except interview_kit.AlreadyWriting:
+        raise HTTPException(409, "A kit is already being written for this candidate")
+    if not kit:
+        raise HTTPException(404, "Candidate not found")
+    return kit
 
 
 class CommentIn(BaseModel):
@@ -530,6 +545,56 @@ def export(oid: int, run: Optional[str] = None):
     fname = _safe(f"{o['title']}_candidates.xlsx")
     return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+# ---------------- approval inbox ----------------
+def _inbox(s, *where, order, limit=None):
+    rows = s.execute(select(AgentAction, Candidate.name, Candidate.stage, Opening.title)
+                     .outerjoin(Candidate, Candidate.id == AgentAction.candidate_id)
+                     .outerjoin(Opening, Opening.id == AgentAction.opening_id)
+                     .where(*where).order_by(*order).limit(limit))
+    return [{**a.to_dict(), "candidate_name": name, "candidate_stage": stage, "opening_title": title}
+            for a, name, stage, title in rows]
+
+
+@app.get("/api/inbox")
+def inbox(u=Depends(require_hr)):
+    """What agents suggest: everything waiting for a decision (oldest first), and the last 20 decisions."""
+    with session_scope() as s:
+        return {"pending": _inbox(s, AgentAction.status == "pending", order=[AgentAction.id]),
+                "recent": _inbox(s, AgentAction.status != "pending", limit=20,
+                                 order=[AgentAction.decided_at.desc(), AgentAction.id.desc()])}
+
+
+def _decide(decide, aid, *args):
+    try:
+        with session_scope() as s:
+            if not decide(s, aid, *args):
+                raise HTTPException(404, "Suggestion not found")
+            return _inbox(s, AgentAction.id == aid, order=[AgentAction.id])[0]
+    except actions.AlreadyDecided as e:
+        raise HTTPException(409, str(e))
+    except actions.ActionError as e:
+        raise HTTPException(400, str(e))
+
+
+class ApproveIn(BaseModel):
+    payload: Optional[dict] = None   # HR's edited version; leave out to approve it as suggested
+
+
+class RejectIn(BaseModel):
+    reason: str = Field("", max_length=2000)
+
+
+@app.post("/api/inbox/{aid}/approve")
+def approve_action(aid: int, body: ApproveIn, u=Depends(require_hr)):
+    """Carry out the suggestion. Check "status" in the answer: "done", or "failed" with the cause in "note"."""
+    return _decide(actions.approve, aid, u["name"], body.payload)
+
+
+@app.post("/api/inbox/{aid}/reject")
+def reject_action(aid: int, body: RejectIn, u=Depends(require_hr)):
+    return _decide(actions.reject, aid, u["name"], body.reason)
 
 
 # ---------------- React app ----------------

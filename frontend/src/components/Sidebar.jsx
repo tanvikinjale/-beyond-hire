@@ -1,6 +1,7 @@
 import { NavLink } from "react-router";
 
 import { useAuth } from "../hooks/useAuth.jsx";
+import { useInbox } from "../hooks/useInbox.js";
 import { useOpenings } from "../hooks/useOpenings.js";
 
 function Item({ to, icon, count, end, onClick, children }) {
@@ -22,12 +23,20 @@ function Item({ to, icon, count, end, onClick, children }) {
   );
 }
 
+/** A number that asks for attention. */
+const Badge = ({ children }) => (
+  <span className="inline-block min-w-5 rounded-full bg-brand px-1.5 py-0.5 text-center text-white group-[.active]:bg-white/25">
+    {children}<span className="sr-only"> waiting for a decision</span>
+  </span>
+);
+
 const heading = "flex items-center justify-between px-3 pb-2.5 pt-2 text-[11px] font-bold uppercase tracking-[.16em] text-slate-200";
 
 /** collapsed hides it on wide screens; open shows it on small ones, where it floats above the page. */
 export default function Sidebar({ collapsed, open, onNavigate }) {
   const { user, isHR } = useAuth();
   const { data: openings } = useOpenings();
+  const { data: inbox } = useInbox();
   const active = openings?.filter((o) => o.status !== "Closed") ?? [];
 
   return (
@@ -38,6 +47,9 @@ export default function Sidebar({ collapsed, open, onNavigate }) {
         <div className={heading}>Workspace</div>
         <nav aria-label="Workspace" className="mb-3.5">
           <Item to="/" end icon="▦" count={openings?.length} onClick={onNavigate}>All openings</Item>
+          {isHR && (
+            <Item to="/inbox" icon="✉" count={inbox?.pending.length ? <Badge>{inbox.pending.length}</Badge> : ""} onClick={onNavigate}>Inbox</Item>
+          )}
           {isHR && <Item to="/team" icon="👥" onClick={onNavigate}>Team & access</Item>}
         </nav>
         <div className={heading}>Active roles {openings && <span className="font-semibold text-ink-3">· {active.length}</span>}</div>

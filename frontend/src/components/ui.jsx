@@ -2,6 +2,7 @@
 import { useId } from "react";
 
 import { initials } from "../lib/format.js";
+import { STAGE_COLORS } from "../lib/stages.js";
 
 const BUTTON_KINDS = {
   default: "border-line-2 bg-glass-2 text-ink hover:bg-white/10 hover:text-white",
@@ -59,6 +60,16 @@ export function Pill({ kind = "default", className = "", ...props }) {
     />
   );
 }
+
+/** A hiring stage, in its own colour. */
+export const StagePill = ({ stage }) => (
+  <span
+    style={{ "--c": STAGE_COLORS[stage] }}
+    className="rounded-full border border-[color-mix(in_srgb,var(--c)_30%,transparent)] bg-[color-mix(in_srgb,var(--c)_18%,transparent)] px-2.5 py-[3px] text-[11.5px] font-semibold text-[color-mix(in_srgb,var(--c)_70%,white)]"
+  >
+    {stage}
+  </span>
+);
 
 export function Logo({ className = "text-lg" }) {
   return <span className={`font-bold tracking-[-.03em] text-white ${className}`}>Beyond<span className="text-[#6d8ff0]">Hire</span></span>;

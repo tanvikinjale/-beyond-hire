@@ -111,7 +111,7 @@ class Candidate(Base):
 
 
 class CandidateEvent(Base):
-    """History of a candidate: kind is 'created' or 'stage'."""
+    """History of a candidate. kind: 'created', 'stage' (moved), or 'agent' (an agent did something, described in note)."""
     __tablename__ = "candidate_events"
     __table_args__ = (Index("ix_events_cand", "candidate_id"),)
 
@@ -137,6 +137,42 @@ class Comment(Base):
     body: Mapped[Optional[str]]
     created_at: Mapped[Optional[str]]
     user_id: Mapped[Optional[int]]
+
+
+class AgentAction(Base):
+    """Something an agent suggested, and what HR decided. Nothing happens until HR approves it.
+
+    status: pending -> rejected, or pending -> done / failed once approved.
+    ("approved" is kept for later actions that take time to finish, such as sending an email.)
+    """
+    __tablename__ = "agent_actions"
+    __table_args__ = (Index("ix_actions_status", "status"), Index("ix_actions_cand", "candidate_id"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    opening_id: Mapped[Optional[int]] = mapped_column(ForeignKey("openings.id", ondelete="CASCADE"))
+    candidate_id: Mapped[Optional[int]] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
+    agent: Mapped[str]
+    action_type: Mapped[str]
+    payload: Mapped[Any] = mapped_column(JSONB)  # the details, e.g. {"stage": "Interview", "note": ""}
+    status: Mapped[str] = _text("pending")
+    reason: Mapped[Optional[str]] = _text("")  # why the agent suggests it
+    created_at: Mapped[Optional[str]]
+    decided_by: Mapped[Optional[str]]
+    decided_at: Mapped[Optional[str]]
+    note: Mapped[Optional[str]] = _text("")  # why HR rejected it, what HR edited, or why it failed
+
+
+class InterviewKit(Base):
+    """Interview questions for a candidate. The newest is the one in use; older ones are kept."""
+    __tablename__ = "interview_kits"
+    __table_args__ = (Index("ix_kits_cand", "candidate_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
+    questions: Mapped[Any] = mapped_column(JSONB)  # [{"question", "good_answer", "skill"}, ...]
+    engine: Mapped[str]  # the Gemini model that wrote them, or "template"
+    created_by: Mapped[Optional[str]]
+    created_at: Mapped[Optional[str]]
 
 
 class CacheEntry(Base):

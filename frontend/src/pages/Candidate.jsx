@@ -2,13 +2,13 @@ import { Link, useParams } from "react-router";
 
 import Comments from "../components/candidate/Comments.jsx";
 import HiringProgress from "../components/candidate/HiringProgress.jsx";
+import InterviewKit from "../components/candidate/InterviewKit.jsx";
 import ScorePanel from "../components/candidate/ScorePanel.jsx";
 import Timeline from "../components/candidate/Timeline.jsx";
-import { Button, DetailsList, PageLoading, Panel, Pill } from "../components/ui.jsx";
+import { Button, DetailsList, PageLoading, Panel, Pill, StagePill } from "../components/ui.jsx";
 import { useCandidate } from "../hooks/useCandidate.js";
 import { formatDate } from "../lib/format.js";
 import { resumeUrl } from "../lib/resume.js";
-import { STAGE_COLORS } from "../lib/stages.js";
 import NotFound from "./NotFound.jsx";
 
 // The key makes React start fresh for each candidate, so a half-written comment never lands on the wrong person
@@ -29,6 +29,7 @@ function CandidatePage({ id }) {
       <div className="mt-3.5 grid items-start gap-3.5 min-[901px]:grid-cols-[1.5fr_1fr]">
         <div className="grid min-w-0 gap-3.5">
           <Comments candidate={c} />
+          <InterviewKit candidate={c} />
           <Timeline candidate={c} />
         </div>
         <div className="grid min-w-0 gap-3.5">
@@ -72,12 +73,3 @@ function Header({ candidate: c }) {
     </div>
   );
 }
-
-const StagePill = ({ stage }) => (
-  <span
-    style={{ "--c": STAGE_COLORS[stage] }}
-    className="rounded-full border border-[color-mix(in_srgb,var(--c)_30%,transparent)] bg-[color-mix(in_srgb,var(--c)_18%,transparent)] px-2.5 py-[3px] text-[11.5px] font-semibold text-[color-mix(in_srgb,var(--c)_70%,white)]"
-  >
-    {stage}
-  </span>
-);

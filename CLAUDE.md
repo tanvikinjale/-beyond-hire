@@ -70,6 +70,7 @@ app/
   database.py          # engine + session
   agents/
     __init__.py
+    actions.py         # propose / approve / reject: the only way an agent can change anything
     base.py            # shared helpers: call Gemini with a schema, log to agent_actions, local fallback
     graph.py           # supervisor / workflow (LangGraph) that wraps existing ranker steps
     interview_kit.py
@@ -95,11 +96,11 @@ Do this in small steps. The app must work at the end of every step.
 - **Done when:** every existing feature works in the React app on Postgres, both locally and on Render.
 
 ### Phase 1: Approval inbox + Interview kit agent
-- [ ] New table `agent_actions`: `id, opening_id, candidate_id, agent, action_type, payload (JSON), status (pending|approved|rejected|done|failed), reason, created_at, decided_by, decided_at`.
-- [ ] API: `GET /api/inbox` (HR), `POST /api/inbox/{id}/approve`, `POST /api/inbox/{id}/reject` (with an optional edited payload). Approving runs the action and logs it.
-- [ ] React page `frontend/src/pages/Inbox.jsx` (HR only, linked in the sidebar): list of pending actions with Approve / Edit / Reject buttons and a badge count.
-- [ ] `app/agents/interview_kit.py`: for a shortlisted candidate, use the candidate's `missing_skills`, `concerns` and the JD to produce 6–10 targeted questions, each with what a good answer looks like and the skill it tests (structured output). Save to a new `interview_kits` table. Show it on the candidate page. Local fallback: template questions built from missing skills.
-- [ ] Generate a kit automatically when a candidate moves to Shortlisted, plus a "Regenerate" button.
+- [x] New table `agent_actions`: `id, opening_id, candidate_id, agent, action_type, payload (JSON), status (pending|approved|rejected|done|failed), reason, created_at, decided_by, decided_at`, plus `note` (why HR rejected it, what HR edited, or why it failed).
+- [x] API: `GET /api/inbox` (HR), `POST /api/inbox/{id}/approve`, `POST /api/inbox/{id}/reject` (with an optional edited payload). Approving runs the action and logs it.
+- [x] React page `frontend/src/pages/Inbox.jsx` (HR only, linked in the sidebar): list of pending actions with Approve / Edit / Reject buttons and a badge count.
+- [x] `app/agents/interview_kit.py`: for a shortlisted candidate, use the candidate's `missing_skills`, `concerns` and the JD to produce 6–10 targeted questions, each with what a good answer looks like and the skill it tests (structured output). Save to a new `interview_kits` table. Show it on the candidate page. Local fallback: template questions built from missing skills.
+- [x] Generate a kit automatically when a candidate moves to Shortlisted, plus a "Regenerate" button.
 - **Done when:** moving a candidate to Shortlisted shows an interview kit on their page, and the inbox page works with a test action.
 
 ### Phase 2: Supervisor with saved progress
@@ -133,4 +134,5 @@ Do this in small steps. The app must work at the end of every step.
 - [ ] Put the eval results table and an architecture diagram in `README.md`.
 
 ## Current status
-- Phase 0: in progress. 0a to 0e done. 0f: the code is done (FastAPI serves the React app, old `static/` pages deleted, `render.yaml` updated). Still to do: create the Neon database, copy any live data, then deploy. Don't push to `main` before that: it redeploys the live site.   <!-- update this line as phases finish -->
+- Phase 0: the code is done and merged into `main`. The app isn't deployed yet. To go live: create the Neon database, then follow "Deploy to Render" in `README.md`. Once it is live, every push to `main` redeploys it.
+- Phase 1: done and merged into `main`. The approval inbox is done (try it with `python -m scripts.add_test_action`). A new kind of action needs an entry in both `app/agents/actions.py` and `frontend/src/components/inbox/actionTypes.jsx`. The interview kit agent is done, with a Create / Regenerate button on the candidate page. Every stage change goes through `pipeline.move()` in `app/pipeline.py`, which also starts a kit in the background when someone is shortlisted. Next: Phase 2, on branch `phase-2-supervisor`.   <!-- update this line as phases finish -->

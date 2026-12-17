@@ -17,6 +17,11 @@ Internal hiring system for Beyond, used by HR and interviewers.
    - Results show as ranked cards with score rings and an Excel download. Candidates are saved to the opening. Top-K picks scoring 50 or more are auto-moved to **Shortlisted**.
    - **Without `GEMINI_API_KEY`**, a local engine runs instead (TF-IDF similarity plus JD skill matching), so the app works offline.
 
+4. **Candidate** (`/candidates/{id}`): hiring progress, comments, history, scores, and an **interview kit**.
+   - The kit has about 8 questions aimed at the candidate's missing skills and concerns, each with what a good answer looks like. The AI isn't given their name, contact details or college.
+   - It's written in the background when someone is shortlisted. HR can also create or regenerate it. Without Gemini, it uses template questions.
+5. **Inbox** (`/inbox`, HR only): agents can only suggest changes such as a stage move. Nothing happens until HR approves, edits or rejects the suggestion, and every decision is logged. To try it, run `.\.venv\Scripts\python -m scripts.add_test_action`.
+
 **Accounts & roles**: everyone signs in with email and password. HR admins manage people on **Team & access** (`/team`).
 - **HR** can create and edit openings, run the ranker, generate JDs and manage the team.
 - **Interviewers** can view openings and candidates, move candidates between stages, and comment.
@@ -59,7 +64,7 @@ The app runs on Render and its Postgres database on [Neon](https://neon.com). `r
 It needs Render's Starter plan (about $7/month, plus about $0.25/month for the 1 GB disk). The free plan has no disk, so uploaded resumes would be lost on every restart. Neon's free plan is enough to start with. Don't use Render's free Postgres: it expires after 30 days.
 
 1. **Create the database:** on Neon, create a project in the **Singapore** region. Copy its connection string with **connection pooling turned off** (the address must not contain `-pooler`). It contains a password, so keep it secret.
-2. **Push this repo to GitHub.** Keep it **private**. `.gitignore` already leaves out `.env`, `data/` and `.venv/`, so no keys or candidate data are uploaded.
+2. **Push this repo to GitHub.** It can be public: `.gitignore` leaves out `.env`, `data/` and `.venv/`, so no keys or candidate data are uploaded. Never commit real resumes, and use made-up ones in tests and screenshots.
 3. **Create the service:** in Render, go to **New → Blueprint**, connect GitHub and pick the repo. Render reads `render.yaml` and asks for:
    - `DATABASE_URL`: the Neon connection string
    - `GEMINI_API_KEY`: your Gemini key
