@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { STAGES } from "../../lib/stages.js";
+import FairnessBadge from "../FairnessBadge.jsx";
 import StageSelect from "../StageSelect.jsx";
 import { Button, Card, clickableRow, EmptyState, ScorePill, SearchInput, Select, Tag, td, th } from "../ui.jsx";
 
@@ -53,7 +54,8 @@ function CandidateTable({ candidates }) {
             <tr key={c.id} className={clickableRow} onClick={() => navigate(`/candidates/${c.id}`)}>
               <td className={`${td} text-ink-3`}>{c.rank ?? "—"}</td>
               <td className={td}>
-                <Link to={`/candidates/${c.id}`} onClick={(e) => e.stopPropagation()} className="font-bold">{c.name}</Link>
+                <Link to={`/candidates/${c.id}`} onClick={(e) => e.stopPropagation()} className="mr-2 font-bold">{c.name}</Link>
+                <FairnessBadge check={c.fairness} onlyGaps />
                 <div className="text-xs text-ink-3">{c.email || c.status}</div>
               </td>
               <td className={td}><ScorePill score={c.final_score} /></td>

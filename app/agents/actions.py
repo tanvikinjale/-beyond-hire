@@ -11,8 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
 from .. import pipeline
-from ..database import now
-from ..models import STAGES, AgentAction, Candidate
+from ..database import add_event, now
+from ..models import STAGES, AgentAction, Candidate, FairnessCheck
 
 log = logging.getLogger(__name__)
 
@@ -43,9 +43,21 @@ def change_stage(s, action, payload, approver):
     pipeline.move(s, c, payload.stage, action.agent, note)
 
 
+class ReviewFairness(Payload):
+    note: str = Field("", max_length=2000)
+
+
+def review_fairness(s, action, payload, approver):
+    """HR looked at a gap the fairness agent found. Records that, and nothing else."""
+    s.get(FairnessCheck, action.candidate_id).reviewed_by = approver
+    add_event(s, action.candidate_id, "agent", None, None, action.agent,
+              " · ".join(filter(None, [f"{approver} reviewed the fairness gap", payload.note.strip()])))
+
+
 # action type -> (what its payload must look like, the function that carries it out)
 ACTIONS = {
     "change_stage": (ChangeStage, change_stage),
+    "review_fairness": (ReviewFairness, review_fairness),
 }
 
 

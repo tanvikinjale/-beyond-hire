@@ -71,9 +71,10 @@ def add_event(s, candidate_id, kind, from_stage, to_stage, actor="", note=""):
 
 
 def candidate_out(c):
-    """A candidate as the API returns it: the server's file path is replaced by a has_resume flag."""
+    """A candidate as the API returns it: with the fairness check, and has_resume instead of the server's file path."""
     d = c.to_dict()
     d["matched_skills"] = d["matched_skills"] or []
     d["missing_skills"] = d["missing_skills"] or []
+    d["fairness"] = c.fairness.to_dict() if c.fairness else None
     d["has_resume"] = bool(d.pop("resume_path"))
     return d

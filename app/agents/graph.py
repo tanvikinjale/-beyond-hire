@@ -2,7 +2,8 @@
 
 Starting, saving and continuing runs is in ranking_runs.py.
 
-read_sheets -> extract -> semantic -> prepare_review -> review (one per candidate, in parallel) -> score -> save
+read_sheets -> extract -> semantic -> prepare_review -> review (one per candidate, in parallel) -> score
+-> prepare_fairness -> check_fairness (one per top pick, in parallel) -> save
 """
 import operator
 import threading
@@ -13,8 +14,9 @@ from langgraph.runtime import Runtime
 from langgraph.types import Send
 
 from .. import ranker
+from . import fairness
 
-# Normal runs take 7 rounds (all the parallel reviews together count as one). The limit stops a run that loops by mistake.
+# Normal runs take 9 rounds (all the parallel reviews together count as one). The limit stops a run that loops by mistake.
 MAX_ROUNDS = 15
 
 STOPPING = threading.Event()  # set when the server is shutting down
@@ -41,6 +43,8 @@ class State(TypedDict, total=False):
     fetched: int
     embedding: str
     reviews: Annotated[List[dict], operator.add]  # parallel reviews are added together, not overwritten
+    picks: List[int]  # numbers of the candidates who will be shortlisted
+    fairness: Annotated[List[dict], operator.add]
 
 
 def _step(function):
@@ -55,34 +59,47 @@ def _step(function):
     return run
 
 
-_run_review = _step(lambda job, p: ranker.review(job, p, p["cand"]))
+def _ai_step(function):
+    """A step that runs once per candidate. All start at once, but only a few at a time get a slot to call the AI."""
+    step = _step(lambda job, p: function(job, p, p["cand"]))
+
+    def run(state: dict, runtime: Runtime):
+        with runtime.context.review_slots:
+            return step(state, runtime)
+    return run
 
 
-def _review(state: dict, runtime: Runtime):
-    """All reviews start at once, but only a few at a time get a slot to call the AI."""
-    with runtime.context.review_slots:
-        return _run_review(state, runtime)
+def _for_each(name, numbers, state):
+    """Start the step called name once for each of these candidates. Each gets only what it needs."""
+    cands = {c["i"]: c for c in state["cands"]}
+    return [Send(name, {"jd": state["jd"], "skills": state["skills"], "short": state["short"], "cand": cands[i]})
+            for i in numbers]
 
 
 def _review_each(state: State):
-    """Start one review per shortlisted candidate. Each gets only what it needs."""
-    cands = {c["i"]: c for c in state["cands"]}
-    return [Send("review", {"jd": state["jd"], "skills": state["skills"], "short": state["short"], "cand": cands[i]})
-            for i in state["short"]]
+    return _for_each("review", state["short"], state)
+
+
+def _check_each(state: State):
+    return _for_each("check_fairness", state["picks"], state) or "save"
 
 
 def build(saver):
     """saver is where LangGraph keeps the result of each step."""
     g = StateGraph(State, context_schema=ranker.Job)
-    for function in (ranker.read_sheets, ranker.extract, ranker.semantic, ranker.prepare_review, ranker.score, ranker.save):
+    for function in (ranker.read_sheets, ranker.extract, ranker.semantic, ranker.prepare_review, ranker.score,
+                     fairness.prepare_fairness, ranker.save):
         g.add_node(function.__name__, _step(function))
-    g.add_node("review", _review, input_schema=dict)
+    g.add_node("review", _ai_step(ranker.review), input_schema=dict)
+    g.add_node("check_fairness", _ai_step(fairness.check), input_schema=dict)
     g.add_edge(START, "read_sheets")
     g.add_edge("read_sheets", "extract")
     g.add_edge("extract", "semantic")
     g.add_edge("semantic", "prepare_review")
     g.add_conditional_edges("prepare_review", _review_each, ["review"])
     g.add_edge("review", "score")  # waits for every review
-    g.add_edge("score", "save")
+    g.add_edge("score", "prepare_fairness")
+    g.add_conditional_edges("prepare_fairness", _check_each, ["check_fairness", "save"])
+    g.add_edge("check_fairness", "save")
     g.add_edge("save", END)
     return g.compile(checkpointer=saver)

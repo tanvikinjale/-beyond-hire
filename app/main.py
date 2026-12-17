@@ -20,7 +20,7 @@ from .agents import actions, interview_kit, ranking_runs
 from .auth import current_user, require_hr
 from .database import candidate_out, check_ready, now, session_scope
 from .extract import extract_bytes, clean
-from .models import STAGES, AgentAction, Candidate, CandidateEvent, Comment, Opening, Run, User
+from .models import STAGES, AgentAction, Candidate, CandidateEvent, Comment, FairnessCheck, Opening, Run, User
 
 
 @asynccontextmanager
@@ -316,13 +316,19 @@ def dashboard(oid: int):
         top = [candidate_out(c) for c in s.scalars(
             select(Candidate).where(Candidate.opening_id == oid, Candidate.final_score.is_not(None),
                                     Candidate.stage != "Rejected").order_by(*BEST_FIRST).limit(5))]
+        # FILTER counts only the rows that match
+        checked, passed, to_review = s.execute(
+            select(func.count(), func.count().filter(FairnessCheck.flagged == 0),
+                   func.count().filter(FairnessCheck.flagged == 1, FairnessCheck.reviewed_by.is_(None)))
+            .select_from(FairnessCheck).join(Candidate).where(Candidate.opening_id == oid)).one()
         runs = [{**r.to_dict(), "stats": r.stats or {}} for r in s.scalars(
             select(Run).where(Run.opening_id == oid).order_by(Run.created_at.desc()).limit(10))]
     created = datetime.fromisoformat(o["created_at"])
     days_open = (datetime.now(timezone.utc) - created).days
     return {"opening": o, "total": total, "scored": scored,
             "avg_score": round(avg_score, 1) if avg_score is not None else None,
-            "pipeline": dict(zip(STAGES, counts)), "top": top, "runs": runs, "days_open": days_open}
+            "pipeline": dict(zip(STAGES, counts)), "top": top, "runs": runs, "days_open": days_open,
+            "fairness": {"checked": checked, "passed": passed, "to_review": to_review}}
 
 
 # ---------------- candidates ----------------

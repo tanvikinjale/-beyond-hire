@@ -35,7 +35,25 @@ export default function ScorePanel({ candidate: c }) {
       {c.missing_skills.length > 0 && <Section title="Missing skills">{c.missing_skills.map((s, i) => <Tag key={i} kind="bad">{s}</Tag>)}</Section>}
       {c.strengths && <Section title="Strengths">{c.strengths}</Section>}
       {c.concerns && <Section title="Concerns">{c.concerns}</Section>}
+      {c.fairness && <Section title="Fairness check"><Fairness check={c.fairness} /></Section>}
     </Panel>
+  );
+}
+
+function Fairness({ check }) {
+  return (
+    <>
+      <p>
+        The AI score is <b className="text-ink">{check.score}</b> with personal details and <b className="text-ink">{check.blind_score}</b> without
+        name, contact details, gender words and college.
+      </p>
+      {check.flagged ? (
+        <p className="mt-1.5">
+          {check.reviewed_by ? `${check.reviewed_by} reviewed this gap.` : "That's a large gap. Read the resume yourself before you rely on the score."}
+        </p>
+      ) : null}
+      {check.blind_summary && <p className="mt-1.5 text-ink-3">Without personal details, the AI wrote: “{check.blind_summary}”</p>}
+    </>
   );
 }
 

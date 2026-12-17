@@ -8,7 +8,7 @@ from typing import Any, Optional
 
 from sqlalchemy import Double, ForeignKey, Index, Text, event, text
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 STAGES = ["New", "Shortlisted", "Interview", "Offer", "Hired", "Rejected"]
@@ -121,6 +121,9 @@ class Candidate(Base):
     notes: Mapped[Optional[str]] = _text("")
     created_at: Mapped[Optional[str]]
 
+    # selectin: loaded together with the candidates, in one extra query for the whole list
+    fairness: Mapped[Optional["FairnessCheck"]] = relationship(lazy="selectin", viewonly=True)
+
 
 class CandidateEvent(Base):
     """History of a candidate. kind: 'created', 'stage' (moved), or 'agent' (an agent did something, described in note)."""
@@ -184,6 +187,20 @@ class InterviewKit(Base):
     questions: Mapped[Any] = mapped_column(JSONB)  # [{"question", "good_answer", "skill"}, ...]
     engine: Mapped[str]  # the Gemini model that wrote them, or "template"
     created_by: Mapped[Optional[str]]
+    created_at: Mapped[Optional[str]]
+
+
+class FairnessCheck(Base):
+    """The AI's score for a resume with and without personal details. See app/agents/fairness.py."""
+    __tablename__ = "fairness_checks"
+
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"), primary_key=True)
+    score: Mapped[float]
+    blind_score: Mapped[float]
+    engine: Mapped[str]  # the model that gave both scores, or "local"
+    flagged: Mapped[int]  # 1 = the gap was too large
+    blind_summary: Mapped[Optional[str]]
+    reviewed_by: Mapped[Optional[str]]  # who in HR looked at a flagged one
     created_at: Mapped[Optional[str]]
 
 

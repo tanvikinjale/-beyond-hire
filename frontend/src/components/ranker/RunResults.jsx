@@ -1,10 +1,11 @@
 import { Link } from "react-router";
 
 import { useRunCandidates } from "../../hooks/useRanker.js";
+import { plural } from "../../lib/format.js";
 import { resumeUrl } from "../../lib/resume.js";
+import FairnessBadge from "../FairnessBadge.jsx";
 import ScoreRing from "../ScoreRing.jsx";
 import { Button, Card, EmptyState, Pill, StatTiles, Tag, td, tr } from "../ui.jsx";
-import { plural } from "../../lib/format.js";
 
 /** What one ranking run found. stats is the run's summary, saved when it finished. */
 export default function RunResults({ openingId, runId, stats = {} }) {
@@ -80,7 +81,8 @@ function ResultCard({ candidate: c }) {
             </h3>
             <div className="text-xs text-ink-3 [overflow-wrap:anywhere]">{[c.branch, c.cgpa && `CGPA ${c.cgpa}`, c.email, c.phone].filter(Boolean).join(" · ")}</div>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <FairnessBadge check={c.fairness} />
             <Pill kind="blue">{c.stage}</Pill>
             <Button as={Link} to={`/candidates/${c.id}`} size="sm">View profile →</Button>
           </div>
