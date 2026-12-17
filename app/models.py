@@ -76,6 +76,18 @@ class Run(Base):
     stats: Mapped[Optional[Any]] = mapped_column(JSONB)
 
 
+class RankingJob(Base):
+    """A ranking that hasn't finished yet. The row is deleted when it ends. See app/agents/ranking_runs.py."""
+    __tablename__ = "ranking_jobs"
+
+    id: Mapped[str] = mapped_column(primary_key=True)  # becomes the id of the Run
+    opening_id: Mapped[int] = mapped_column(ForeignKey("openings.id", ondelete="CASCADE"))
+    speed: Mapped[str]
+    inputs: Mapped[Any] = mapped_column(JSONB)  # job description, file paths, settings
+    progress: Mapped[Any] = mapped_column(JSONB)  # what the progress page shows
+    restarts: Mapped[int] = mapped_column(server_default=text("0"))
+
+
 class Candidate(Base):
     __tablename__ = "candidates"
 

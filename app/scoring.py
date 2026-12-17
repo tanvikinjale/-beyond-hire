@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import re
+import threading
 import time
 from collections import Counter
 from typing import List
@@ -86,15 +87,18 @@ def is_lite(model):
 
 # =================== Gemini ===================
 _client = None
+_client_lock = threading.Lock()
 
 
 def _gclient():
+    """One shared client. The lock matters: a second one would replace the first, which closes it while it's in use."""
     global _client
-    if _client is None:
-        from google import genai
+    with _client_lock:
+        if _client is None:
+            from google import genai
 
-        _client = genai.Client(api_key=config.GEMINI_API_KEY)
-    return _client
+            _client = genai.Client(api_key=config.GEMINI_API_KEY)
+        return _client
 
 
 def gemini_embed(texts, task_type, log):

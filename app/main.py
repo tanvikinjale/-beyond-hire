@@ -2,6 +2,7 @@ import io
 import re
 import shutil
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
@@ -15,13 +16,22 @@ from sqlalchemy.exc import DataError
 from starlette.concurrency import run_in_threadpool
 
 from . import auth, config, pipeline, ranker, scoring
-from .agents import actions, graph, interview_kit
+from .agents import actions, interview_kit, ranking_runs
 from .auth import current_user, require_hr
 from .database import candidate_out, check_ready, now, session_scope
 from .extract import extract_bytes, clean
 from .models import STAGES, AgentAction, Candidate, CandidateEvent, Comment, Opening, Run, User
 
-app = FastAPI(title="Beyond Hire", docs_url=None, redoc_url=None, openapi_url=None)
+
+@asynccontextmanager
+async def lifespan(app):
+    """Runs once when the server starts (before yield) and once when it stops (after yield)."""
+    ranking_runs.continue_unfinished()
+    yield
+    ranking_runs.stop()
+
+
+app = FastAPI(title="Beyond Hire", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 check_ready()
 auth.bootstrap_admin()
 
@@ -495,7 +505,7 @@ async def rank(oid: int,
     resumes = [await _save(f, run_dir, config.RESUME_EXTS) for f in resume_files]
     top_k = max(1, min(int(top_k), 50))
     shortlist = max(1, min(int(shortlist), 200))
-    job = graph.start(oid, jd, o["skills"], sheets, resumes, run_dir, top_k, shortlist, (w_llm, w_embed, w_academic), speed)
+    job = ranking_runs.start(oid, jd, o["skills"], sheets, resumes, run_dir, top_k, shortlist, (w_llm, w_embed, w_academic), speed)
     return {"job_id": job.id}
 
 
@@ -503,7 +513,11 @@ async def rank(oid: int,
 def job_status(job_id: str, u=Depends(require_hr)):
     job = ranker.JOBS.get(job_id)
     if not job:
-        raise HTTPException(404, "Job not found")
+        with session_scope() as s:
+            run = s.get(Run, job_id)
+        if not run:
+            raise HTTPException(404, "Job not found")
+        job = ranker.Job.finished_run(run)
     return job.out()
 
 

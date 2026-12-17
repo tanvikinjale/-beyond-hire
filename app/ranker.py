@@ -12,10 +12,12 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from sqlalchemy import delete, update
+
 from . import config, pipeline, scoring
 from .database import add_event, now, session_scope
 from .extract import dedupe, extract_bytes, extract_file, clean, fetch_drive, load_sheet
-from .models import Candidate, Run
+from .models import Candidate, RankingJob, Run, strip_nul
 
 JOBS = {}  # running and finished rankings, by id
 
@@ -59,9 +61,10 @@ class Job:
         # Gemini models for the AI review, best first; empty = local scorer
         self.models = _review_models(speed) if config.gemini_enabled() else []
         self.concurrency = SPEEDS[speed][2] if self.models else 8  # reviews at the same time
+        self.review_slots = threading.Semaphore(self.concurrency)
         self.first_model = 0     # position in models of the first one still within its quota
-        self.reviewed = 0
         self.lock = threading.Lock()
+        self.save_lock = threading.Lock()
 
     def log(self, msg, level="info"):
         with self.lock:
@@ -89,6 +92,38 @@ class Job:
               "note": "", "semantic": None, "score": None, "model": None, "secs": None}
         self.items.append(it)
         c["i"] = it["i"]
+
+    # what the progress page needs after a restart
+    SAVED = ("started", "stage", "progress", "stages", "items", "logs", "review_secs")
+
+    def progress_data(self):
+        with self.lock:
+            return strip_nul({name: getattr(self, name) for name in self.SAVED})
+
+    def save_progress(self):
+        with self.save_lock:  # parallel reviews take turns, so an older copy can't replace a newer one
+            with session_scope() as s:
+                s.execute(update(RankingJob).where(RankingJob.id == self.id).values(progress=self.progress_data()))
+
+    @classmethod
+    def restore(cls, row):
+        """The Job of a ranking that was cut off, from its ranking_jobs row."""
+        job = cls(row.opening_id, row.speed)
+        job.id = row.id
+        for name in cls.SAVED:
+            setattr(job, name, row.progress[name])
+        return job
+
+    @classmethod
+    def finished_run(cls, run):
+        """The Job of a ranking that finished before the server last restarted. Its details are gone."""
+        job = cls(run.opening_id, run.stats.get("speed", "balanced"))
+        job.id = run.id
+        job.started -= run.stats.get("seconds", 0)
+        for stage in job.stages:
+            stage["status"] = "done"
+        job.finish(run.stats)
+        return job
 
     def finish(self, stats):
         self.stats = stats
@@ -196,6 +231,7 @@ def read_sheets(job, p):
     cands = _attach_uploads(cands, [Path(r) for r in p["resume_paths"]], job)
     if not cands:
         raise ValueError("No candidates found. Upload a candidate sheet and/or resume files.")
+    job.items = []  # empty already, unless a restart made this step run again
     for c in cands:
         job.add_item(c)
     total = len(cands)
@@ -331,8 +367,8 @@ def review(job, p, c):
     if c.get("placeholder_name") and r.get("candidate_name"):
         it["name"] = r["candidate_name"]
     with job.lock:
-        job.reviewed += 1
-        job.progress = 32 + int(58 * job.reviewed / len(p["short"]))
+        reviewed = sum(i["status"] == "reviewed" for i in job.items)
+        job.progress = 32 + int(58 * reviewed / len(p["short"]))
     job.log(f"{it['name']}: AI fit {r['overall']} · {by}{' · cached' if cached else ''} · {secs}s")
     return {"reviews": [{"i": c["i"], "review": r, "scored_by": by}]}
 
@@ -376,6 +412,10 @@ def save(job, p):
              "weights": [round(w[0], 2), round(w[1], 2), round(w[2], 2)], "speed": job.speed,
              "seconds": round(time.time() - job.started, 1)}
     with session_scope() as s:
+        # In the same transaction as the results, so a restart can never save them twice
+        unfinished = s.execute(delete(RankingJob).where(RankingJob.id == job.id))
+        if not unfinished.rowcount:  # the row is deleted together with its opening
+            raise ValueError("This opening was deleted, so there's nowhere to save the results.")
         s.add(Run(id=job.id, opening_id=job.opening_id, created_at=now(), stats=stats))
         for c in p["cands"]:
             r = c.get("review") or {}

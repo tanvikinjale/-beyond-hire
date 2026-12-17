@@ -1,23 +1,27 @@
 """The ranking workflow, built with LangGraph: which step runs when. The steps themselves are in app/ranker.py.
 
+Starting, saving and continuing runs is in ranking_runs.py.
+
 read_sheets -> extract -> semantic -> prepare_review -> review (one per candidate, in parallel) -> score -> save
 """
-import logging
 import operator
 import threading
 from typing import Annotated, List, TypedDict
 
-from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import Send
 
 from .. import ranker
 
-log = logging.getLogger(__name__)
-
 # Normal runs take 7 rounds (all the parallel reviews together count as one). The limit stops a run that loops by mistake.
 MAX_ROUNDS = 15
+
+STOPPING = threading.Event()  # set when the server is shutting down
+
+
+class ServerStopping(Exception):
+    pass
 
 
 class State(TypedDict, total=False):
@@ -42,8 +46,22 @@ class State(TypedDict, total=False):
 def _step(function):
     """Turn function(job, state) into a LangGraph step."""
     def run(state: State, runtime: Runtime):
-        return function(runtime.context, state)
+        if STOPPING.is_set():
+            raise ServerStopping
+        job = runtime.context
+        added = function(job, state)
+        job.save_progress()  # LangGraph saves `added` right after this
+        return added
     return run
+
+
+_run_review = _step(lambda job, p: ranker.review(job, p, p["cand"]))
+
+
+def _review(state: dict, runtime: Runtime):
+    """All reviews start at once, but only a few at a time get a slot to call the AI."""
+    with runtime.context.review_slots:
+        return _run_review(state, runtime)
 
 
 def _review_each(state: State):
@@ -53,11 +71,12 @@ def _review_each(state: State):
             for i in state["short"]]
 
 
-def _build():
+def build(saver):
+    """saver is where LangGraph keeps the result of each step."""
     g = StateGraph(State, context_schema=ranker.Job)
     for function in (ranker.read_sheets, ranker.extract, ranker.semantic, ranker.prepare_review, ranker.score, ranker.save):
         g.add_node(function.__name__, _step(function))
-    g.add_node("review", _step(lambda job, p: ranker.review(job, p, p["cand"])), input_schema=dict)
+    g.add_node("review", _review, input_schema=dict)
     g.add_edge(START, "read_sheets")
     g.add_edge("read_sheets", "extract")
     g.add_edge("extract", "semantic")
@@ -66,29 +85,4 @@ def _build():
     g.add_edge("review", "score")  # waits for every review
     g.add_edge("score", "save")
     g.add_edge("save", END)
-    return g.compile()
-
-
-GRAPH = _build()
-
-
-def start(opening_id, jd, skills, sheet_paths, resume_paths, run_dir, top_k, shortlist, weights, speed="balanced"):
-    """Start a ranking in the background. Returns its Job, which the progress page reads."""
-    job = ranker.Job(opening_id, speed if speed in ranker.SPEEDS else "balanced")
-    ranker.JOBS[job.id] = job
-    inputs = {"jd": jd, "skills": skills, "sheet_paths": [str(p) for p in sheet_paths],
-              "resume_paths": [str(p) for p in resume_paths], "run_dir": str(run_dir), "top_k": top_k,
-              "shortlist": shortlist, "weights": list(weights)}
-    threading.Thread(target=_run, args=(job, inputs), daemon=True).start()
-    return job
-
-
-def _run(job, inputs):
-    try:
-        GRAPH.invoke(inputs, {"max_concurrency": job.concurrency, "recursion_limit": MAX_ROUNDS}, context=job)
-    except GraphRecursionError:
-        log.error("Ranking %s stopped after %s rounds", job.id, MAX_ROUNDS)
-        job.fail("This ranking took more steps than it should, so it was stopped.")
-    except Exception as e:
-        log.exception("Ranking %s failed", job.id)
-        job.fail(e)
+    return g.compile(checkpointer=saver)
