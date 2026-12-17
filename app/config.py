@@ -25,6 +25,17 @@ def _f(name, default):
         return float(default)
 
 
+def _database_url(raw):
+    """Hosts hand out postgres:// or postgresql:// URLs; SQLAlchemy needs the driver (psycopg 3) named too."""
+    raw = raw.strip()
+    for prefix in ("postgres://", "postgresql://"):
+        if raw.startswith(prefix):
+            return "postgresql+psycopg://" + raw[len(prefix):]
+    return raw
+
+
+DATABASE_URL = _database_url(os.getenv("DATABASE_URL", ""))
+
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash").strip()
 GEMINI_FALLBACK_MODELS = [

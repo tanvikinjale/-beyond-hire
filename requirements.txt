@@ -6,3 +6,7 @@ pydantic==2.14.4
 openpyxl==3.1.5
 pypdf==7.3.1
 google-genai==3.8.0
+sqlalchemy==2.0.59
+psycopg[binary]==3.3.10
+alembic==1.20.1
+pgvector==0.5.1
