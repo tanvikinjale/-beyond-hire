@@ -105,6 +105,8 @@ def _work(job, inputs, restarted):
         begun = saver.get_tuple(settings) is not None
         # No inputs means: continue from what was saved. "sync": don't begin a step until the previous one is saved.
         graph.build(saver).invoke(None if begun else inputs, settings, context=job, durability="sync")
+        if job.status == "running":  # for example, continued by a newer version of the app with different steps
+            raise RuntimeError("The ranking stopped before its results were saved. Please run it again.")
     _delete_leftovers()
 
 

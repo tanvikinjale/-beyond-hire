@@ -15,6 +15,7 @@ from pathlib import Path
 from sqlalchemy import delete, update
 
 from . import config, pipeline, scoring
+from .agents import fairness
 from .database import add_event, now, session_scope
 from .extract import dedupe, extract_bytes, extract_file, clean, fetch_drive, load_sheet
 from .models import Candidate, RankingJob, Run, strip_nul
@@ -27,6 +28,7 @@ STAGE_DEFS = [
     ("semantic", "Semantic similarity"),
     ("review", "AI review"),
     ("score", "Final scoring"),
+    ("fairness", "Fairness check"),
     ("save", "Save results"),
 ]
 
@@ -58,6 +60,7 @@ class Job:
         self.stages = [{"key": k, "label": l, "status": "pending", "start": None, "end": None, "detail": ""} for k, l in STAGE_DEFS]
         self.items = []          # per-candidate progress rows
         self.review_secs = []    # durations of non-cached reviews, for ETA
+        self.thinking = SPEEDS[speed][1]
         # Gemini models for the AI review, best first; empty = local scorer
         self.models = _review_models(speed) if config.gemini_enabled() else []
         self.concurrency = SPEEDS[speed][2] if self.models else 8  # reviews at the same time
@@ -323,10 +326,9 @@ def semantic(job, p):
 
 
 def prepare_review(job, p):
-    thinking = SPEEDS[job.speed][1]
     n = len(p["short"])
     if job.models:
-        low = " (low thinking)" if thinking and not scoring.is_lite(job.models[0]) else ""
+        low = " (low thinking)" if job.thinking and not scoring.is_lite(job.models[0]) else ""
         job.stage_start("review", 32, f"{n} resumes · {job.models[0]}{low} · {job.concurrency} in parallel")
     else:
         job.stage_start("review", 32, f"{n} resumes · local scorer")
@@ -335,7 +337,7 @@ def prepare_review(job, p):
 
 def review(job, p, c):
     """AI review of one candidate. Tries each model in turn, then the local scorer, so there's always an answer."""
-    _, thinking, _, timeout_s = SPEEDS[job.speed]
+    timeout_s = SPEEDS[job.speed][3]
     it = job.items[c["i"]]
     it["status"] = "reviewing"
     t0 = time.time()
@@ -348,7 +350,7 @@ def review(job, p, c):
         try:
             # lite models answer in 1-5s; if one stalls (Gemini often holds a request ~30s before a 503), move on fast
             t_out = min(timeout_s, 15) if scoring.is_lite(m) else timeout_s
-            r, cached = scoring.gemini_review(p["jd"], c["text"], m, thinking=thinking, timeout_s=t_out,
+            r, cached = scoring.gemini_review(p["jd"], c["text"], m, thinking=job.thinking, timeout_s=t_out,
                                                before_call=job.count_ai_call)
             by = m
             break
@@ -417,12 +419,15 @@ def score(job, p):
         c["rank"] = i
         job.items[c["i"]].update(status="ranked", score=c["final_score"], note=f"#{i} · " + (job.items[c["i"]]["note"] or ""))
     job.stage_end("score", f"weights AI {w_llm:.2f} · semantic {w_emb:.2f} · academic {w_acad:.2f}")
-    return {"cands": short + others, "weights": [w_llm, w_emb, w_acad]}
+    # Top picks are shortlisted when the results are saved, if they are at least a partial match (>= 50)
+    picks = [c["i"] for c in short if c["rank"] <= p["top_k"] and c["final_score"] >= 50]
+    return {"cands": short + others, "weights": [w_llm, w_emb, w_acad], "picks": picks}
 
 
 def save(job, p):
     w = p["weights"]
-    job.stage_start("save", 96)
+    checks = fairness.finish(job, p)
+    job.stage_start("save", 97)
     stats = {"total": len(p["cands"]), "fetched": p["fetched"], "scored": len(p["short"]), "top_k": min(p["top_k"], len(p["short"])),
              "model": ", ".join(_models_used(p)) if config.gemini_enabled() else "local", "embedding": p["embedding"],
              "weights": [round(w[0], 2), round(w[1], 2), round(w[2], 2)], "speed": job.speed, "ai_calls": job.ai_calls,
@@ -435,8 +440,6 @@ def save(job, p):
         s.add(Run(id=job.id, opening_id=job.opening_id, created_at=now(), stats=stats))
         for c in p["cands"]:
             r = c.get("review") or {}
-            # Auto-shortlist top-K picks that are at least a partial match (>= 50)
-            top = c.get("rank") and c["rank"] <= p["top_k"] and c["final_score"] >= 50
             row = Candidate(
                 opening_id=job.opening_id, run_id=job.id, rank=c.get("rank"), name=c["name"], email=c.get("email"),
                 phone=c.get("phone"), branch=c.get("branch"), cgpa=c.get("cgpa"), be_percent=c.get("be_percent"),
@@ -452,8 +455,10 @@ def save(job, p):
             s.flush()  # sends the INSERT now, so the new id is available
             note = (f"Ranked #{c['rank']} with score {c['final_score']}" if c.get("rank") else c.get("status", ""))
             add_event(s, row.id, "created", None, "New", "Resume Ranker", note)
-            if top:
+            if c["i"] in p["picks"]:
                 pipeline.move(s, row, "Shortlisted", "Resume Ranker", "Auto-shortlisted: top pick with score ≥ 50")
+            if c["i"] in checks:
+                fairness.record(s, row, checks[c["i"]])
             job.items[c["i"]]["cid"] = row.id
     job.stage_end("save", f"{len(p['cands'])} candidates saved")
     job.finish(stats)

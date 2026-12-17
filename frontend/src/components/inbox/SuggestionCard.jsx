@@ -8,6 +8,8 @@ import { Button, Card, Field, Pill } from "../ui.jsx";
 import { ACTION_TYPES } from "./actionTypes.jsx";
 import DecisionDialog from "./DecisionDialog.jsx";
 
+const LABELS = { approve: "Approve", edit: "Edit", editTitle: "Edit suggestion", editSubmit: "Approve with changes", done: "Approved and done", reject: "Reject" };
+
 /** One line saying what the suggestion would do, with a link to the candidate. */
 export function SuggestionTitle({ action }) {
   const { Title } = ACTION_TYPES[action.action_type];
@@ -19,13 +21,14 @@ export default function SuggestionCard({ action }) {
   const toast = useToast();
   const decide = useDecide();
   const [dialog, setDialog] = useState(null); // "edit", "reject" or null
-  const { EditFields } = ACTION_TYPES[action.action_type];
+  const { EditFields, labels: ownLabels } = ACTION_TYPES[action.action_type];
+  const labels = { ...LABELS, ...ownLabels };
 
   async function approve(payload) {
     const result = await decide.mutateAsync({ id: action.id, decision: "approve", payload });
     // "failed" means HR said yes, but it couldn't be carried out
     if (result.status === "failed") toast(`Couldn't do it: ${result.note}`, true);
-    else toast("Approved and done");
+    else toast(labels.done);
   }
 
   async function reject({ reason }) {
@@ -44,13 +47,13 @@ export default function SuggestionCard({ action }) {
         {action.payload.note && <p className="mt-1.5 text-[13.5px] text-ink-2"><span className="text-ink-3">Note:</span> {action.payload.note}</p>}
       </div>
       <div className="flex gap-2">
-        <Button kind="primary" disabled={decide.isPending} onClick={() => approve().catch((e) => toast(e.message, true))}>Approve</Button>
-        <Button disabled={decide.isPending} onClick={() => setDialog("edit")}>Edit</Button>
-        <Button kind="danger" disabled={decide.isPending} onClick={() => setDialog("reject")}>Reject</Button>
+        <Button kind="primary" disabled={decide.isPending} onClick={() => approve().catch((e) => toast(e.message, true))}>{labels.approve}</Button>
+        <Button disabled={decide.isPending} onClick={() => setDialog("edit")}>{labels.edit}</Button>
+        {labels.reject && <Button kind="danger" disabled={decide.isPending} onClick={() => setDialog("reject")}>{labels.reject}</Button>}
       </div>
 
       {dialog === "edit" && (
-        <DecisionDialog title="Edit suggestion" submitLabel="Approve with changes" onDecide={approve} onClose={() => setDialog(null)}>
+        <DecisionDialog title={labels.editTitle} submitLabel={labels.editSubmit} onDecide={approve} onClose={() => setDialog(null)}>
           <p className="mb-4 text-ink-2">For <b className="text-ink">{action.candidate_name}</b>, now in {action.candidate_stage}.</p>
           <EditFields payload={action.payload} />
         </DecisionDialog>

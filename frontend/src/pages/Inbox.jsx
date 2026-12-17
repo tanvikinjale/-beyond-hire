@@ -1,5 +1,6 @@
 import { Link, Navigate } from "react-router";
 
+import { ACTION_TYPES } from "../components/inbox/actionTypes.jsx";
 import SuggestionCard, { SuggestionTitle } from "../components/inbox/SuggestionCard.jsx";
 import { Card, EmptyState, PageLoading, Pill, SectionHeading } from "../components/ui.jsx";
 import { useAuth } from "../hooks/useAuth.jsx";
@@ -45,12 +46,15 @@ const OUTCOMES = { done: ["Approved", "green"], rejected: ["Rejected", "default"
 
 function Decision({ action }) {
   const [label, kind] = OUTCOMES[action.status] ?? [action.status, "default"];
+  const { reviewOnly } = ACTION_TYPES[action.action_type];
+  // A review has nothing to edit, so what HR wrote says more than "edited before approval"
+  const note = reviewOnly && action.status === "done" ? action.payload.note : action.note;
   return (
     <li className="flex flex-wrap items-start gap-x-4 gap-y-1.5 px-[22px] py-3.5 text-[13.5px] text-ink-2">
-      <div className="w-[92px]"><Pill kind={kind}>{label}</Pill></div>
+      <div className="w-[92px]"><Pill kind={kind}>{reviewOnly && action.status === "done" ? "Reviewed" : label}</Pill></div>
       <div className="min-w-0 flex-1 basis-[260px] [overflow-wrap:anywhere]">
         <SuggestionTitle action={action} />
-        {action.note && <div className="mt-1 text-ink-3">{action.note}</div>}
+        {note && <div className="mt-1 text-ink-3">{note}</div>}
       </div>
       <div className="text-xs text-ink-3">{action.agent} · {action.decided_by}, {formatDateTime(action.decided_at)}</div>
     </li>

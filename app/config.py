@@ -48,6 +48,8 @@ W_EMBED = _f("W_EMBED", 0.25)
 W_ACADEMIC = _f("W_ACADEMIC", 0.15)
 # Most requests one ranking may send to Gemini. After that, the remaining resumes get the local scorer.
 MAX_AI_CALLS = max(0, int(_f("MAX_AI_CALLS", 300)))
+# The fairness check tells HR when the AI score changes by more than this without name, gender words, college etc.
+FAIRNESS_GAP = _f("FAIRNESS_GAP", 10)
 LLM_CONCURRENCY = max(1, int(_f("LLM_CONCURRENCY", 2)))
 
 MAX_FILE_MB = 15

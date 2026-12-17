@@ -50,7 +50,7 @@ export function ProgressDialog({ job, onClose, onViewResults }) {
 
       {job && (
         <>
-          <ol className="mt-[18px] grid grid-cols-2 gap-2 min-[901px]:grid-cols-6">
+          <ol className="mt-[18px] grid grid-cols-2 gap-2 min-[901px]:grid-cols-7">
             {job.stages.map((stage) => <StageBox key={stage.key} stage={stage} />)}
           </ol>
           <div className="mb-2.5 mt-[18px] flex gap-1.5">

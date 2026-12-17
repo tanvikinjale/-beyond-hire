@@ -187,6 +187,20 @@ class InterviewKit(Base):
     created_at: Mapped[Optional[str]]
 
 
+class FairnessCheck(Base):
+    """The AI's score for a resume with and without personal details. See app/agents/fairness.py."""
+    __tablename__ = "fairness_checks"
+
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"), primary_key=True)
+    score: Mapped[float]
+    blind_score: Mapped[float]
+    engine: Mapped[str]  # the model that gave both scores, or "local"
+    flagged: Mapped[int]  # 1 = the gap was too large
+    blind_summary: Mapped[Optional[str]]
+    reviewed_by: Mapped[Optional[str]]  # who in HR looked at a flagged one
+    created_at: Mapped[Optional[str]]
+
+
 class CacheEntry(Base):
     """Saved AI results, so the same resume is never paid for twice."""
     __tablename__ = "cache"
