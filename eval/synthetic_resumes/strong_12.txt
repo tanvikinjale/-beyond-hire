@@ -1,0 +1,7 @@
+Imran Sheikh
+First engineer, Kiranakart (2022 - 2025)
+- Took the order backend from zero to 6,000 orders a day: FastAPI, PostgreSQL, Redis, Docker
+- Wrote the tests, deployment scripts and dashboards; hired and onboarded 3 engineers
+- Reduced failed orders from 4% to 0.3%
+Skills: Python, SQL, FastAPI, Docker, AWS, React (basic)
+Education: B.Com., Osmania University

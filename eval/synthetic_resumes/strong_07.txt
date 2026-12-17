@@ -1,0 +1,7 @@
+Rohan Kulkarni
+Data Engineer, Agrisense (2022 - now)
+- Built the API (FastAPI) and pipelines (Python, Airflow) that serve soil data to 50,000 farmers
+- Tuned PostgreSQL partitioning for 2 billion rows
+- All jobs run in Docker on Google Cloud; I am one of three people on call
+- Started the team's code review habit and wrote its testing guide
+Education: B.E. Mechanical Engineering, Mumbai University

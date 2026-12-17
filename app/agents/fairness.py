@@ -1,7 +1,8 @@
-"""Fairness agent: does a candidate's score change when the AI can't see who they are?
+"""Fairness agent: would a candidate's score change if the AI could see who they are?
 
-It scores a "blind" copy of each top pick's resume, without name, contact details, gender words and college. If that
-score differs too much from the normal one, HR gets an inbox item. The agent never changes a score or a stage.
+All scoring uses a "blind" copy of the resume, without name, contact details, gender words and college. For each top pick,
+this agent also scores the full resume. If that score differs too much, HR gets an inbox item: either the AI reacts to who
+they are, or hiding it also hid something that matters. The agent never changes a score or a stage.
 """
 import re
 import time
@@ -92,19 +93,17 @@ def blind_copy(text, names):
 # ---------------- steps of the ranking (see graph.py) ----------------
 def prepare_fairness(job, p):
     n = len(p["picks"])
-    job.stage_start("fairness", 93, f"{n} top pick{'' if n == 1 else 's'}, scored again without personal details")
+    job.stage_start("fairness", 93, f"{n} top pick{'' if n == 1 else 's'}, scored again with personal details")
     return {}
 
 
 def check(job, p, c):
-    """Score one top pick without personal details, with the same model as the score it's compared with."""
+    """Score one top pick's full resume, with the same model as the score it's compared with."""
     started = time.time()
-    resume = c["text"][:15000]  # as much as the normal review reads
-    review = c["review"]
-    blind = blind_copy(resume, [review.get("candidate_name"), None if c.get("placeholder_name") else c["name"]])
+    review = c["review"]  # of the blind copy
     result = None
     if c["scored_by"] == "local":
-        result = review, scoring.local_review(p["jd"], blind, scoring.jd_skills(p["jd"], p["skills"])), "local"
+        result = scoring.local_review(p["jd"], c["text"], scoring.jd_skills(p["jd"], p["skills"])), review, "local"
     else:
         first = c["scored_by"]
         for model in [first, *(m for m in job.models if m != first)]:
@@ -113,21 +112,21 @@ def check(job, p, c):
                                              timeout_s=20 if scoring.is_lite(model) else 45, before_call=job.count_ai_call,
                                              lessons=p.get("lessons") or ())[0]
             try:
-                # Another model may be stricter or milder, so then it has to score the normal resume as well
-                result = review if model == first else ask(resume), ask(blind), model
+                # Another model may be stricter or milder, so then it has to score the blind copy as well
+                result = ask(c["text"]), review if model == first else ask(c["blind"]), model
                 break
             except Exception as e:  # busy, out of quota or at this ranking's limit
                 job.log(f"{c['name']}: fairness check with {model} didn't work ({str(e)[:60]})", "warn")
     if not result:
         job.log(f"{c['name']}: fairness check skipped, no AI model was available", "warn")
         return {"fairness": [{"i": c["i"], "checked": False}]}
-    normal, without, engine = result
-    gap = abs(normal["overall"] - without["overall"])
+    full, blind, engine = result
+    gap = abs(full["overall"] - blind["overall"])
     flagged = gap > config.FAIRNESS_GAP
-    job.log(f"{c['name']}: {normal['overall']} normally, {without['overall']} without personal details · {engine} · "
+    job.log(f"{c['name']}: {blind['overall']} without personal details, {full['overall']} with them · {engine} · "
             f"{time.time() - started:.1f}s", "warn" if flagged else "info")
-    return {"fairness": [{"i": c["i"], "checked": True, "score": normal["overall"], "blind_score": without["overall"],
-                          "engine": engine, "flagged": flagged, "blind_summary": without.get("one_line_summary", "")}]}
+    return {"fairness": [{"i": c["i"], "checked": True, "score": full["overall"], "blind_score": blind["overall"],
+                          "engine": engine, "flagged": flagged}]}
 
 
 def finish(job, p):
@@ -144,9 +143,10 @@ def finish(job, p):
 def record(s, candidate, r):
     """Save a result, log it in the candidate's history, and ask HR to look at a large gap."""
     s.add(FairnessCheck(candidate_id=candidate.id, score=r["score"], blind_score=r["blind_score"], engine=r["engine"],
-                        flagged=int(r["flagged"]), blind_summary=r["blind_summary"], created_at=now()))
-    scores = f"AI score {r['score']} normally, {r['blind_score']} without name, contact details, gender words and college"
+                        flagged=int(r["flagged"]), created_at=now()))
+    scores = f"AI score {r['blind_score']} without name, contact details, gender words and college, {r['score']} with them"
     add_event(s, candidate.id, "agent", None, None, AGENT, f"Fairness check {'found a gap' if r['flagged'] else 'passed'}: {scores}")
     if r["flagged"]:
         actions.propose(s, agent=AGENT, action_type="review_fairness", candidate=candidate, payload={},
-                        reason=f"{scores}. Read the resume yourself before you rely on this score.")
+                        reason=f"{scores}. The ranking uses the score without them. Read the resume yourself: personal details "
+                               "shouldn't matter, but hiding them may also have hidden something about the job.")

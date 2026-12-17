@@ -44,12 +44,12 @@ function Fairness({ check }) {
   return (
     <>
       <p>
-        The AI score is <b className="text-ink">{check.score}</b> with personal details and <b className="text-ink">{check.blind_score}</b> without
-        name, contact details, gender words and college.
+        The AI score is <b className="text-ink">{check.blind_score}</b> without name, contact details, gender words and college,
+        and <b className="text-ink">{check.score}</b> with them. The ranking uses the score without them.
       </p>
       {check.flagged ? (
         <p className="mt-1.5">
-          {check.reviewed_by ? `${check.reviewed_by} reviewed this gap.` : "That's a large gap. Read the resume yourself before you rely on the score."}
+          {check.reviewed_by ? `${check.reviewed_by} reviewed this gap.` : "That's a large gap. Read the resume yourself: hiding those details may also have hidden something about the job."}
         </p>
       ) : null}
       {check.blind_summary && <p className="mt-1.5 text-ink-3">Without personal details, the AI wrote: “{check.blind_summary}”</p>}

@@ -1,0 +1,6 @@
+Lakshmi Narayan
+IT Manager, Textile House (2015 - now); Developer (2008 - 2015)
+- Until 2015: Python and PostgreSQL web applications for order handling
+- Since then: budgets, suppliers and a team of 6; no regular coding
+- Recently finished a FastAPI tutorial and set up one Docker container at home
+Education: MCA, Bharathiar University

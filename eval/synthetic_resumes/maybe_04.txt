@@ -1,0 +1,7 @@
+Ritika Jain
+Frontend Developer, Shopwise (2021 - now)
+- React and TypeScript for a shop with 300,000 visitors a month
+- In the last six months wrote four FastAPI endpoints with help from the backend team
+- Good tests on the frontend side (Jest, Playwright)
+Skills: React, TypeScript, some Python, basic SQL
+Education: B.Des., Srishti Institute

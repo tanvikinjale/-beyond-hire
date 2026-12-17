@@ -1,0 +1,18 @@
+Backend Engineer
+
+You will build and run the internal services our hiring and finance teams use every day.
+
+What you'll do
+- Design and build REST APIs in Python (we use FastAPI)
+- Model data in PostgreSQL and keep queries fast
+- Ship services in Docker and look after them in production
+- Write automated tests and review your teammates' code
+
+What we're looking for
+- Around 2 years of backend work, or equally convincing projects
+- Solid Python and SQL
+- Experience with Docker and with running something other people depend on
+- Clear communication
+
+Nice to have
+- React, a cloud platform, message queues, monitoring

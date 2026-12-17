@@ -1,0 +1,5 @@
+Kavya Reddy
+Engineer, Northwind Rail Data (2021 - 2025)
+I wrote the web services that tell 60 stations which platform a train will use. They are in Python, store their data in Postgres and are released as containers. When they fail, passengers notice, so I set up alerts, wrote the runbooks and carried the phone.
+I cut the main lookup from 900 ms to 45 ms by rewriting its queries. I paired with the station staff every month to learn what was going wrong.
+Education: B.Tech. Electronics, NIT Warangal

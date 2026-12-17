@@ -277,6 +277,12 @@ def extract(job, p):
         except Exception as e:
             c["status"] = f"Resume read failed: {e}"[:200]
         if c.get("text"):
+            if c.get("placeholder_name") and (found := scoring.guess_name(c["text"])):
+                c["name"] = it["name"] = found
+                del c["placeholder_name"]
+            # All scoring uses this copy, so it can't depend on who someone is. A name taken from the filename is only a
+            # guess ("Backend Resume Final"), so it isn't hidden.
+            c["blind"] = fairness.blind_copy(c["text"], [None if c.get("placeholder_name") else c["name"]])
             it.update(status="read", note=f"{len(c['text']):,} chars")
         else:
             it.update(status="error", note=c.get("status", "unreadable"))
@@ -301,13 +307,13 @@ def semantic(job, p):
     if config.gemini_enabled():
         try:
             qv = scoring.gemini_embed([p["jd"]], "RETRIEVAL_QUERY", job.log, job.count_ai_call)[0]
-            dv = scoring.gemini_embed([c["text"] for c in ready], "RETRIEVAL_DOCUMENT", job.log, job.count_ai_call)
+            dv = scoring.gemini_embed([c["blind"] for c in ready], "RETRIEVAL_DOCUMENT", job.log, job.count_ai_call)
             sims = [scoring.cosine(qv, d) for d in dv]
             engine_embed = config.EMBED_MODEL
         except Exception as e:
             job.log(f"Gemini embeddings failed ({str(e)[:120]}); using local TF-IDF", "warn")
     if sims is None:
-        sims = scoring.tfidf_similarity(p["jd"], [c["text"] for c in ready])
+        sims = scoring.tfidf_similarity(p["jd"], [c["blind"] for c in ready])
     for c, s in zip(ready, scoring.minmax(sims)):
         c["semantic_score"] = s
         job.items[c["i"]]["semantic"] = s
@@ -350,7 +356,7 @@ def review(job, p, c):
         try:
             # lite models answer in 1-5s; if one stalls (Gemini often holds a request ~30s before a 503), move on fast
             t_out = min(timeout_s, 15) if scoring.is_lite(m) else timeout_s
-            r, cached = scoring.gemini_review(p["jd"], c["text"], m, thinking=job.thinking, timeout_s=t_out,
+            r, cached = scoring.gemini_review(p["jd"], c["blind"], m, thinking=job.thinking, timeout_s=t_out,
                                                before_call=job.count_ai_call, lessons=p.get("lessons") or ())
             by = m
             break
@@ -372,19 +378,24 @@ def review(job, p, c):
             job.log(f"{c['name']}: Gemini error {str(e)[:100]}; using local scorer", "warn")
             break
     if r is None:
-        r, by = scoring.local_review(p["jd"], c["text"], scoring.jd_skills(p["jd"], p["skills"]), scoring.guess_name(c["text"])), "local"
+        r, by = scoring.local_review(p["jd"], c["blind"], scoring.jd_skills(p["jd"], p["skills"])), "local"
     secs = round(time.time() - t0, 1)
     if not cached and by != "local":
         job.review_secs.append(secs)
     it.update(status="reviewed", model=by + (" (cached)" if cached else ""), secs=secs,
               note=r.get("one_line_summary", "")[:140])
-    if c.get("placeholder_name") and r.get("candidate_name"):
+    if _ai_found_name(c, r):
         it["name"] = r["candidate_name"]
     with job.lock:
         reviewed = sum(i["status"] == "reviewed" for i in job.items)
         job.progress = 32 + int(58 * reviewed / len(p["short"]))
     job.log(f"{it['name']}: AI fit {r['overall']} · {by}{' · cached' if cached else ''} · {secs}s")
     return {"reviews": [{"i": c["i"], "review": r, "scored_by": by}]}
+
+
+def _ai_found_name(c, r):
+    """When the app couldn't find the name, it isn't hidden either, so the AI may have read it."""
+    return c.get("placeholder_name") and r.get("candidate_name") and "[" not in r["candidate_name"]
 
 
 def _models_used(p):
@@ -409,7 +420,7 @@ def score(job, p):
     w_llm, w_emb, w_acad = (w / tot for w in p["weights"])
     for c in short:
         r = c["review"]
-        if c.get("placeholder_name") and r.get("candidate_name"):
+        if _ai_found_name(c, r):
             c["name"] = r["candidate_name"]
         acad = _academic(c)
         c["final_score"] = round(w_llm * r["overall"] + w_emb * c["semantic_score"] + w_acad * (acad if acad is not None else 50.0), 2)

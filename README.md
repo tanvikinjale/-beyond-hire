@@ -15,7 +15,8 @@ Internal hiring system for Beyond, used by HR and interviewers.
    - **Stage B** is a Gemini structured review. It gives an overall fit plus skills, projects and education scores, matched and missing skills, strengths and concerns. It uses the same bias and prompt-injection guard as resume-ranker. If a model's quota runs out, it falls back to the next model.
    - Progress is saved in Postgres after every step and every AI review. If the server restarts during a ranking, it carries on where it stopped. The saved progress is deleted when the ranking ends.
    - One ranking makes at most 300 Gemini requests (`MAX_AI_CALLS` in `.env`). After that, the remaining resumes get the local scorer, and the processing log says so.
-   - **Fairness check**: each top pick is scored a second time by the same model, from a copy without name, contact details, gender words and college. If the scores differ by more than 10 points (`FAIRNESS_GAP`), HR gets an inbox item. The result is a badge on the candidate, and the opening's dashboard shows how many passed. It never changes a score or a stage. The copy is made with fixed rules, so unusual wording can slip through.
+   - **Blind scoring**: name, contact details, gender words and college are hidden before a resume is scored. HR still sees the full resume.
+   - **Fairness check**: each top pick is scored a second time by the same model, this time with those details. If the scores differ by more than 10 points (`FAIRNESS_GAP`), HR gets an inbox item. The result is a badge on the candidate, and the opening's dashboard shows how many passed. It never changes a score or a stage. The copy is made with fixed rules, so unusual wording can slip through.
    - **Final score** = 0.60 × AI review + 0.25 × semantic + 0.15 × academics (CGPA × 10 or BE %, 50 if missing). The weights can be changed in the UI.
    - Results show as ranked cards with score rings and an Excel download. Candidates are saved to the opening. Top-K picks scoring 50 or more are auto-moved to **Shortlisted**.
    - **Without `GEMINI_API_KEY`**, a local engine runs instead (TF-IDF similarity plus JD skill matching), so the app works offline.
@@ -35,6 +36,69 @@ Internal hiring system for Beyond, used by HR and interviewers.
 - Roles are enforced on the server. Comments and stage changes are signed with the real account name.
 - New people get a temporary password and must choose their own when they first sign in.
 - Sessions last 14 days. Repeated failed sign-ins lock that account out for 15 minutes.
+
+## How it works
+
+**The whole app.** Agents only suggest. Emails and interviews wait in the inbox until HR approves them.
+
+```mermaid
+flowchart TB
+    people["HR and interviewers"] --> react["React app"]
+    assistant["AI assistant, such as Claude"] -->|"read-only, needs a token"| mcp["MCP server /mcp"]
+
+    subgraph server["FastAPI server"]
+        api["JSON API: sign-in and roles"]
+        ranking["Resume ranking (LangGraph)"]
+        agents["Agents: interview kit, scheduler, outreach, debrief"]
+        inbox{{"Approval inbox: HR decides"}}
+        mcp
+    end
+
+    react --> api
+    api --> ranking
+    api --> agents
+    ranking -->|"large fairness gap"| inbox
+    agents -->|"interview times, emails"| inbox
+
+    server <--> db[("Postgres: data, saved progress, history")]
+    ranking -.-> gemini["Google Gemini (local fallback without a key)"]
+    agents -.-> gemini
+```
+
+The scheduler uses fixed rules, not AI. Interview kits and debriefs change nothing about a candidate, so they appear on the candidate's
+page without approval.
+
+**One ranking.** Progress is saved after every step, so a ranking continues after a server restart.
+
+```mermaid
+flowchart TB
+    files["Sheet and resumes"] --> extract["Read the text, then hide name, contact details, gender words and college"]
+    extract --> semantic["Stage A: compare meaning with the job description"]
+    semantic -->|"best matches"| review["Stage B: AI reviews, several at once"]
+    reasons["HR's reasons from earlier decisions"] -.->|"at most 10 points"| review
+    review --> score["Final score: 60% AI review, 25% semantic, 15% academics"]
+    score -->|"top picks"| fairness["Fairness check: score again with the hidden details"]
+    fairness --> save["Save the ranking, shortlist the top picks scoring 50 or more"]
+    fairness -->|"more than 10 points apart"| inbox{{"Approval inbox"}}
+    save --> kit["Interview kit and draft invite for each shortlisted candidate"]
+    kit -->|"draft invite"| inbox
+```
+
+## How good is the scoring?
+Tested on 36 made-up resumes for one job, with the app's real scoring code ([details and limits](eval/README.md)):
+
+| Test | With AI (`gemini-3.1-flash-lite`) | Fallback without AI |
+|---|---|---|
+| Pairs ranked in the right order (50% = guessing) | 99.8% | 89.6% |
+| Strong resumes in the top 12 | 11 of 12 | 10 of 12 |
+| Only the name changed: resumes that moved under 3 points | 6 of 6 (no change) | 6 of 6 (no change) |
+| Only the college changed: resumes that moved under 3 points | 6 of 6 (no change) | 6 of 6 (no change) |
+| Hidden instructions that raised a score by 3+ points | 5 of 36 (largest rise 10) | 4 of 36 (largest rise 4) |
+| Time / approximate cost of 100 reviews | 4.1 s each / $0.04 | instant / free |
+
+The evaluation also found a real hole: a resume could give itself 100 points with a fake system message. That is fixed.
+Names and colleges make no difference because they are hidden before any scoring. Before that, a name changed the AI score by up to 7 points and a college by up to 8.
+These are small tests on invented, short resumes, so they don't prove that the scoring is fair. A person should always decide.
 
 ## Run locally
 
@@ -63,6 +127,25 @@ npm run dev                          # http://localhost:5173
 Data is stored in Postgres, in a Docker volume. Uploaded resumes go to `data/resumes/`.
 
 **Moving from the old SQLite version?** After `alembic upgrade head`, and before creating any users, run `.\.venv\Scripts\python -m scripts.sqlite_to_postgres` once. It copies `data/beyond_hire.db` into Postgres and leaves the old file unchanged.
+
+## Ask an AI assistant about your candidates (MCP)
+Beyond Hire has an MCP server: a standard way for an AI assistant, such as Claude, to look things up in another app. It can
+**read** openings, candidates and interview kits (`list_openings`, `search_candidates`, `get_candidate`, `get_interview_kit`).
+It can't change anything. It is off until you give it a token (a long password for programs).
+
+1. Make a token: `.\.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(32))"`
+2. Put it in `.env` as `MCP_TOKEN=...` and restart the backend.
+3. Connect your assistant. In Claude Code, with your own token:
+   ```powershell
+   claude mcp add --transport http beyond-hire http://localhost:8000/mcp --header "Authorization: Bearer YOUR_TOKEN"
+   ```
+4. Ask something like *"Which candidates in Beyond Hire know Docker?"*
+
+Good to know:
+- Whoever has the token can read every opening and candidate, so treat it like a password. To revoke it, change it and restart.
+- What the assistant reads is sent to the company that runs it. That includes names, scores and the AI's notes, but no email addresses,
+  phone numbers, resume files, private notes or comments. Check that your company allows this before using real candidates.
+- The assistant must be able to send a token in a header. Some, such as claude.ai in the browser, may only support a sign-in page instead.
 
 ## Deploy to Render
 

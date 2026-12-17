@@ -14,8 +14,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import case, delete, func, select
 from sqlalchemy.exc import DataError
 from starlette.concurrency import run_in_threadpool
+from starlette.routing import Route
 
-from . import auth, config, pipeline, ranker, scoring
+from . import auth, config, mcp_server, pipeline, ranker, scoring
 from .agents import actions, debrief, interview_kit, memory, outreach, ranking_runs, scheduler
 from .auth import current_user, require_hr
 from .database import add_event, candidate_out, check_ready, now, session_scope
@@ -27,7 +28,8 @@ from .models import STAGES, AgentAction, AgentMemory, Candidate, CalendarEvent, 
 async def lifespan(app):
     """Runs once when the server starts (before yield) and once when it stops (after yield)."""
     ranking_runs.continue_unfinished()
-    yield
+    async with mcp_server.endpoint.running():
+        yield
     ranking_runs.stop()
 
 
@@ -49,7 +51,7 @@ async def auth_gate(request: Request, call_next):
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
-    if is_api:
+    if is_api or path == "/mcp":
         resp.headers.setdefault("Cache-Control", "no-store")
     return resp
 
@@ -708,6 +710,10 @@ def approve_action(aid: int, body: ApproveIn, u=Depends(require_hr)):
 @app.post("/api/inbox/{aid}/reject")
 def reject_action(aid: int, body: RejectIn, u=Depends(require_hr)):
     return _decide(actions.reject, aid, u["name"], body.reason)
+
+
+# ---------------- MCP server ----------------
+app.router.routes.append(Route("/mcp", mcp_server.endpoint))  # not under /api/: it has its own token instead of a sign-in
 
 
 # ---------------- React app ----------------

@@ -1,0 +1,8 @@
+Fatima Qureshi
+Software Engineer, Medisort (2022 - 2025)
+- Owned the appointment booking API (Django REST Framework, 1.2 million requests a day)
+- Wrote the migration from MySQL to PostgreSQL with no downtime
+- Containerised 5 services with Docker and deployed them to AWS ECS
+- Mentored two juniors and reviewed about 10 pull requests a week
+Skills: Python, Django, SQL, Docker, AWS, Grafana
+Education: B.Sc. Mathematics, St. Xavier's College

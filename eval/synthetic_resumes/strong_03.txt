@@ -1,0 +1,7 @@
+Joseph Lobo
+Self-taught developer, freelance since 2021
+- Built and still run a stock system for 23 pharmacies: Python, FastAPI, PostgreSQL, Docker on a small cloud server
+- Nightly backups, uptime checks and a tested restore plan; 99.9% uptime last year
+- 310 automated tests run on every change
+- Write the user guide and train the shop staff myself
+Education: Higher secondary certificate

@@ -1,0 +1,7 @@
+Arjun Bose
+Java Developer, Bankworks (2021 - now)
+- Spring Boot services for loan approval, Oracle database, 6 million customers
+- Unit and integration tests, code review, two-week releases
+- Finished an internal two-day Python workshop
+Skills: Java, Spring Boot, Oracle SQL, Jenkins, Docker (used, not set up)
+Education: B.Tech. Computer Science, IIT Kharagpur

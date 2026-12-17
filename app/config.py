@@ -52,6 +52,8 @@ MAX_AI_CALLS = max(0, int(_f("MAX_AI_CALLS", 300)))
 FAIRNESS_GAP = _f("FAIRNESS_GAP", 10)
 # The time zone of the office: interviews are suggested during its working hours
 TIMEZONE = os.getenv("TIMEZONE", "").strip() or "Asia/Kolkata"
+# The secret an AI assistant needs to read data through /mcp (see mcp_server.py). Empty: the MCP server is off.
+MCP_TOKEN = os.getenv("MCP_TOKEN", "").strip()
 LLM_CONCURRENCY = max(1, int(_f("LLM_CONCURRENCY", 2)))
 
 MAX_FILE_MB = 15

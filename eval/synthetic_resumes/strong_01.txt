@@ -1,0 +1,8 @@
+Aarav Menon
+Backend Developer, Ledgerline (2023 - now)
+- Built 9 FastAPI services for invoice processing, used daily by 140 finance staff
+- Redesigned the PostgreSQL schema and added indexes; the slowest report went from 40 s to 2 s
+- Packaged everything in Docker, on call every third week
+- Test coverage from 20% to 85% with pytest
+Skills: Python, FastAPI, PostgreSQL, Docker, pytest, RabbitMQ
+Education: B.E. Computer Engineering, Pune Institute of Computer Technology

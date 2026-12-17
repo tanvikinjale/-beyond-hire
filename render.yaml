@@ -36,6 +36,8 @@ services:
         sync: false
       - key: ADMIN_NAME
         sync: false
+      - key: MCP_TOKEN          # optional: switches on /mcp for AI assistants (see README.md)
+        sync: false
       # --- AI model settings ---
       - key: GEMINI_MODEL
         value: gemini-3.6-flash

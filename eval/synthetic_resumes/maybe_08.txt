@@ -1,0 +1,7 @@
+Vikram Rathore
+Machine Learning Engineer, Visionary Labs (2023 - now)
+- Train image models in PyTorch; papers at two workshops
+- One model is served through a FastAPI endpoint that a colleague deployed
+- Python every day, little SQL
+Skills: Python, PyTorch, NumPy, FastAPI (basic)
+Education: M.Tech. Artificial Intelligence, IIIT Hyderabad
