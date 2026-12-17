@@ -139,6 +139,29 @@ class Comment(Base):
     user_id: Mapped[Optional[int]]
 
 
+class AgentAction(Base):
+    """Something an agent suggested, and what HR decided. Nothing happens until HR approves it.
+
+    status: pending -> rejected, or pending -> done / failed once approved.
+    ("approved" is kept for later actions that take time to finish, such as sending an email.)
+    """
+    __tablename__ = "agent_actions"
+    __table_args__ = (Index("ix_actions_status", "status"), Index("ix_actions_cand", "candidate_id"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    opening_id: Mapped[Optional[int]] = mapped_column(ForeignKey("openings.id", ondelete="CASCADE"))
+    candidate_id: Mapped[Optional[int]] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
+    agent: Mapped[str]
+    action_type: Mapped[str]
+    payload: Mapped[Any] = mapped_column(JSONB)  # the details, e.g. {"stage": "Interview", "note": ""}
+    status: Mapped[str] = _text("pending")
+    reason: Mapped[Optional[str]] = _text("")  # why the agent suggests it
+    created_at: Mapped[Optional[str]]
+    decided_by: Mapped[Optional[str]]
+    decided_at: Mapped[Optional[str]]
+    note: Mapped[Optional[str]] = _text("")  # why HR rejected it, what HR edited, or why it failed
+
+
 class CacheEntry(Base):
     """Saved AI results, so the same resume is never paid for twice."""
     __tablename__ = "cache"
