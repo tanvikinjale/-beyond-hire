@@ -20,6 +20,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from app import config, database, ranker, scoring
+from app.agents import fairness
 
 HERE = Path(__file__).parent
 JD = (HERE / "job.txt").read_text(encoding="utf-8")
@@ -91,6 +92,11 @@ class RememberingClient:
         return SimpleNamespace(embeddings=[SimpleNamespace(values=v) for v in self._ask([model, config.task_type, *contents], ask)])
 
 
+def as_ai_sees_it(resume):
+    """The copy the app scores: without name, contact details, gender words and college (see ranker.extract)."""
+    return fairness.blind_copy(resume, [scoring.guess_name(resume)])
+
+
 class Scorer:
     def __init__(self, model):
         self.model = model  # None: the local fallback
@@ -99,7 +105,8 @@ class Scorer:
         if not model:
             config.GEMINI_API_KEY = ""
 
-    def review(self, text, repeat=0):
+    def review(self, resume, repeat=0):
+        text = as_ai_sees_it(resume)
         if not self.model:
             return scoring.local_review(JD, text, scoring.jd_skills(JD, SKILLS))
         self.client.local.repeat = repeat
@@ -116,8 +123,11 @@ class Scorer:
 
     def review_all(self, jobs):
         """jobs: [(text, repeat)]. Returns the overall scores in the same order."""
+        seen = [(as_ai_sees_it(text), repeat) for text, repeat in jobs]
+        unique = list(dict.fromkeys(seen))  # two versions that look the same to the AI are one request, as in the app's cache
         with ThreadPoolExecutor(3) as pool:
-            return [r["overall"] for r in pool.map(lambda j: self.review(*j), jobs)]
+            scores = dict(zip(unique, pool.map(lambda j: self.review(*j)["overall"], unique)))
+        return [scores[j] for j in seen]
 
 
 # ---------------- the tests ----------------

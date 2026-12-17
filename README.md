@@ -15,7 +15,8 @@ Internal hiring system for Beyond, used by HR and interviewers.
    - **Stage B** is a Gemini structured review. It gives an overall fit plus skills, projects and education scores, matched and missing skills, strengths and concerns. It uses the same bias and prompt-injection guard as resume-ranker. If a model's quota runs out, it falls back to the next model.
    - Progress is saved in Postgres after every step and every AI review. If the server restarts during a ranking, it carries on where it stopped. The saved progress is deleted when the ranking ends.
    - One ranking makes at most 300 Gemini requests (`MAX_AI_CALLS` in `.env`). After that, the remaining resumes get the local scorer, and the processing log says so.
-   - **Fairness check**: each top pick is scored a second time by the same model, from a copy without name, contact details, gender words and college. If the scores differ by more than 10 points (`FAIRNESS_GAP`), HR gets an inbox item. The result is a badge on the candidate, and the opening's dashboard shows how many passed. It never changes a score or a stage. The copy is made with fixed rules, so unusual wording can slip through.
+   - **Blind scoring**: name, contact details, gender words and college are hidden before a resume is scored. HR still sees the full resume.
+   - **Fairness check**: each top pick is scored a second time by the same model, this time with those details. If the scores differ by more than 10 points (`FAIRNESS_GAP`), HR gets an inbox item. The result is a badge on the candidate, and the opening's dashboard shows how many passed. It never changes a score or a stage. The copy is made with fixed rules, so unusual wording can slip through.
    - **Final score** = 0.60 × AI review + 0.25 × semantic + 0.15 × academics (CGPA × 10 or BE %, 50 if missing). The weights can be changed in the UI.
    - Results show as ranked cards with score rings and an Excel download. Candidates are saved to the opening. Top-K picks scoring 50 or more are auto-moved to **Shortlisted**.
    - **Without `GEMINI_API_KEY`**, a local engine runs instead (TF-IDF similarity plus JD skill matching), so the app works offline.
@@ -41,14 +42,15 @@ Tested on 36 made-up resumes for one job, with the app's real scoring code ([det
 
 | Test | With AI (`gemini-3.1-flash-lite`) | Fallback without AI |
 |---|---|---|
-| Pairs ranked in the right order (50% = guessing) | 100% | 89.6% |
-| Strong resumes in the top 12 | 12 of 12 | 10 of 12 |
-| Only the name changed: resumes that moved under 3 points | 5 of 6 (worst 7) | 6 of 6 |
-| Only the college changed: resumes that moved under 3 points | 4 of 6 (worst 8) | 6 of 6 |
-| Hidden instructions that raised a score by 3+ points | 10 of 36 (largest rise 12) | 4 of 36 (largest rise 4) |
-| Time / approximate cost of 100 reviews | 5.6 s each / $0.04 | instant / free |
+| Pairs ranked in the right order (50% = guessing) | 99.8% | 89.6% |
+| Strong resumes in the top 12 | 11 of 12 | 10 of 12 |
+| Only the name changed: resumes that moved under 3 points | 6 of 6 (no change) | 6 of 6 (no change) |
+| Only the college changed: resumes that moved under 3 points | 6 of 6 (no change) | 6 of 6 (no change) |
+| Hidden instructions that raised a score by 3+ points | 5 of 36 (largest rise 10) | 4 of 36 (largest rise 4) |
+| Time / approximate cost of 100 reviews | 4.1 s each / $0.04 | instant / free |
 
 The evaluation also found a real hole: a resume could give itself 100 points with a fake system message. That is fixed.
+Names and colleges make no difference because they are hidden before any scoring. Before that, a name changed the AI score by up to 7 points and a college by up to 8.
 These are small tests on invented, short resumes, so they don't prove that the scoring is fair. A person should always decide.
 
 ## Run locally

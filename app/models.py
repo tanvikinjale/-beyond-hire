@@ -193,7 +193,7 @@ class InterviewKit(Base):
 
 
 class FairnessCheck(Base):
-    """The AI's score for a resume with and without personal details. See app/agents/fairness.py."""
+    """The AI's score for a resume with personal details, and without (the one that counts). See app/agents/fairness.py."""
     __tablename__ = "fairness_checks"
 
     candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"), primary_key=True)
