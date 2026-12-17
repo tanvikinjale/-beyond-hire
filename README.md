@@ -81,6 +81,25 @@ Data is stored in Postgres, in a Docker volume. Uploaded resumes go to `data/res
 
 **Moving from the old SQLite version?** After `alembic upgrade head`, and before creating any users, run `.\.venv\Scripts\python -m scripts.sqlite_to_postgres` once. It copies `data/beyond_hire.db` into Postgres and leaves the old file unchanged.
 
+## Ask an AI assistant about your candidates (MCP)
+Beyond Hire has an MCP server: a standard way for an AI assistant, such as Claude, to look things up in another app. It can
+**read** openings, candidates and interview kits (`list_openings`, `search_candidates`, `get_candidate`, `get_interview_kit`).
+It can't change anything. It is off until you give it a token (a long password for programs).
+
+1. Make a token: `.\.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(32))"`
+2. Put it in `.env` as `MCP_TOKEN=...` and restart the backend.
+3. Connect your assistant. In Claude Code, with your own token:
+   ```powershell
+   claude mcp add --transport http beyond-hire http://localhost:8000/mcp --header "Authorization: Bearer YOUR_TOKEN"
+   ```
+4. Ask something like *"Which candidates in Beyond Hire know Docker?"*
+
+Good to know:
+- Whoever has the token can read every opening and candidate, so treat it like a password. To revoke it, change it and restart.
+- What the assistant reads is sent to the company that runs it. That includes names, scores and the AI's notes, but no email addresses,
+  phone numbers, resume files, private notes or comments. Check that your company allows this before using real candidates.
+- The assistant must be able to send a token in a header. Some, such as claude.ai in the browser, may only support a sign-in page instead.
+
 ## Deploy to Render
 
 The app runs on Render and its Postgres database on [Neon](https://neon.com). `render.yaml` builds the React app, updates the database tables, and starts the server.
