@@ -37,7 +37,8 @@ export function AuthProvider({ children }) {
     queryClient.setQueryData(["me"], (me) => ({ ...me, must_change: 0 }));
   }
 
-  const value = { user, isHR: user?.role === "HR", isPending, error, signIn, signOut, changePassword };
+  const isAdmin = user?.role === "HR Admin"; // an HR Admin can do all that HR can, and manages accounts
+  const value = { user, isAdmin, isHR: isAdmin || user?.role === "HR", isPending, error, signIn, signOut, changePassword };
   return <AuthContext value={value}>{children}</AuthContext>;
 }
 

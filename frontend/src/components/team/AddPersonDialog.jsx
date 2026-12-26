@@ -27,7 +27,7 @@ export default function AddPersonDialog({ onAdded, onClose }) {
       <form onSubmit={submit} autoComplete="off">
         <Field label="Full name" name="name" required />
         <Field label="Work email" name="email" type="email" required />
-        <Field label="Role" name="role" as="select"><option>Interviewer</option><option>HR</option></Field>
+        <Field label="Role" name="role" as="select"><option>Interviewer</option><option>HR</option><option>HR Admin</option></Field>
         <p className="mb-4 text-xs text-ink-3">A temporary password is generated. They'll choose their own when they first sign in.</p>
         {error && <ErrorBox>{error}</ErrorBox>}
         <div className="flex justify-end gap-2">

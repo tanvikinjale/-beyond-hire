@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import quote
 from typing import List, Optional
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -19,7 +19,7 @@ from starlette.routing import Route
 
 from . import auth, config, files, mcp_server, pipeline, ranker, scoring
 from .agents import actions, debrief, interview_kit, memory, outreach, ranking_runs, scheduler
-from .auth import current_user, require_hr
+from .auth import current_user, require_admin, require_hr
 from .database import add_event, candidate_out, check_ready, now, session_scope
 from .extract import extract_bytes, clean
 from .models import STAGES, AgentAction, AgentMemory, Candidate, CalendarEvent, CandidateEvent, Comment, Email, FairnessCheck, Interview, Opening, Run, User
@@ -40,18 +40,20 @@ files.check_ready()
 auth.bootstrap_admin()
 
 
+# These work without signing in
+PUBLIC_PATHS = {"/api/auth/login", "/api/auth/forgot", "/api/auth/reset"}
 # All that someone with a temporary password can use until they choose their own
-TEMP_PASSWORD_PATHS = {"/api/me", "/api/me/password", "/api/auth/login", "/api/auth/logout"}
+TEMP_PASSWORD_PATHS = PUBLIC_PATHS | {"/api/me", "/api/me/password", "/api/auth/logout"}
 
 
 @app.middleware("http")
 async def auth_gate(request: Request, call_next):
-    """Every /api/ call needs a signed-in user, except signing in. The pages hold no data, so anyone can load them."""
+    """Every /api/ call needs a signed-in user, except signing in or resetting a password. The pages hold no data, so anyone can load them."""
     path = request.url.path
     is_api = path.startswith("/api/")
     if is_api:
         request.state.user = await run_in_threadpool(auth.user_from_request, request)
-        if not request.state.user and path != "/api/auth/login":
+        if not request.state.user and path not in PUBLIC_PATHS:
             return JSONResponse({"detail": "Please sign in"}, status_code=401)
         if request.state.user and request.state.user["must_change"] and path not in TEMP_PASSWORD_PATHS:
             return JSONResponse({"detail": "Choose your own password first"}, status_code=403)
@@ -101,6 +103,36 @@ def login(body: LoginIn, request: Request):
     return resp
 
 
+class ForgotIn(BaseModel):
+    email: str
+
+
+@app.post("/api/auth/forgot")
+def forgot_password(body: ForgotIn, request: Request, background: BackgroundTasks):
+    """The answer is the same whether or not the account exists, so nobody can find out who has one."""
+    if not auth.can_send_resets():
+        raise HTTPException(503, "Password reset emails aren't set up yet. Ask your HR Admin to reset your password.")
+    ip = request.client.host if request.client else "?"
+    keys = ["reset|" + body.email.strip().lower(), "resetip|" + ip]
+    for k in keys:
+        auth.throttle_check(k)
+    for k in keys:
+        auth.throttle_fail(k)  # counts every request, so nobody's mailbox can be flooded
+    background.add_task(auth.send_reset, body.email)
+    return {"ok": True}
+
+
+class ResetIn(BaseModel):
+    token: str
+    password: str
+
+
+@app.post("/api/auth/reset")
+def reset_password(body: ResetIn):
+    auth.reset_password(body.token, body.password)
+    return {"ok": True}
+
+
 @app.post("/api/auth/logout")
 def logout(request: Request):
     auth.end_session(request.cookies.get(auth.COOKIE))
@@ -146,29 +178,29 @@ class UserPatch(BaseModel):
 
 
 @app.get("/api/users")
-def list_users(u=Depends(require_hr)):
+def list_users(u=Depends(require_admin)):
     with session_scope() as s:
         users = s.scalars(select(User).order_by(User.active.desc(), User.role, User.name.collate("C"), User.id))
         return [auth.public_user(r.to_dict()) for r in users]
 
 
 @app.post("/api/users")
-def add_user(body: UserIn, u=Depends(require_hr)):
+def add_user(body: UserIn, u=Depends(require_admin)):
     return auth.public_user(auth.create_user(body.name, body.email, body.role, body.password, must_change=True))
 
 
 @app.patch("/api/users/{uid}")
-def update_user(uid: int, body: UserPatch, u=Depends(require_hr)):
+def update_user(uid: int, body: UserPatch, u=Depends(require_admin)):
     with session_scope() as s:
         target = s.get(User, uid)
         if not target:
             raise HTTPException(404, "User not found")
-        demoting_self = uid == u["id"] and ((body.role and body.role != "HR") or body.active is False)
+        demoting_self = uid == u["id"] and ((body.role and body.role != auth.ADMIN) or body.active is False)
         if demoting_self:
-            raise HTTPException(400, "You can't remove your own HR access. Ask another HR user.")
+            raise HTTPException(400, "You can't remove your own admin access. Ask another HR Admin.")
         if body.role is not None:
             if body.role not in auth.ROLES:
-                raise HTTPException(400, "Role must be HR or Interviewer")
+                raise HTTPException(400, "Role must be HR Admin, HR or Interviewer")
             target.role = body.role
         if body.name is not None and body.name.strip():
             target.name = body.name.strip()
@@ -399,7 +431,7 @@ def update_candidate(cid: int, body: CandidatePatch, u=Depends(current_user)):
             raise HTTPException(400, "Invalid stage")
         if body.stage is not None and body.stage != c.stage:
             note = body.note.strip()[:2000]
-            view = memory.ai_view(s, c) if body.remember and note and u["role"] == "HR" else None
+            view = memory.ai_view(s, c) if body.remember and note and auth.is_hr(u) else None
             teach = view and body.stage in view["against"]
             if teach:
                 try:
@@ -539,7 +571,7 @@ def delete_comment(mid: int, u=Depends(current_user)):
         m = s.get(Comment, mid)
         if not m:
             raise HTTPException(404, "Comment not found")
-        if u["role"] != "HR" and m.user_id != u["id"]:
+        if not auth.is_hr(u) and m.user_id != u["id"]:
             raise HTTPException(403, "You can only delete your own comments")
         s.delete(m)
     return {"ok": True}

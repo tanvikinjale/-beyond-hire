@@ -54,6 +54,13 @@ FAIRNESS_GAP = _f("FAIRNESS_GAP", 10)
 TIMEZONE = os.getenv("TIMEZONE", "").strip() or "Asia/Kolkata"
 # The secret an AI assistant needs to read data through /mcp (see mcp_server.py). Empty: the MCP server is off.
 MCP_TOKEN = os.getenv("MCP_TOKEN", "").strip()
+# Sends "forgot password" emails through brevo.com (see mailer.py). MAIL_FROM is a sender address verified there.
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
+if BREVO_API_KEY.lower() == "off":
+    BREVO_API_KEY = ""
+MAIL_FROM = os.getenv("MAIL_FROM", "").strip()
+# The address people open the app at, for links in emails. Render sets RENDER_EXTERNAL_URL itself.
+APP_URL = (os.getenv("APP_URL", "").strip() or os.getenv("RENDER_EXTERNAL_URL", "").strip() or "http://localhost:5173").rstrip("/")
 # Records every AI step on the LangSmith website (see tracing.py). Without a key it's off.
 LANGSMITH_API_KEY = os.getenv("LANGSMITH_API_KEY", "").strip()
 if LANGSMITH_API_KEY.lower() == "off":

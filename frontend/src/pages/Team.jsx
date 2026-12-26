@@ -12,8 +12,8 @@ import { ago, formatDate } from "../lib/format.js";
 import { temporaryPassword } from "../lib/password.js";
 
 export default function Team() {
-  const { isHR } = useAuth();
-  return isHR ? <TeamPage /> : <Navigate to="/" replace />; // the server refuses interviewers too
+  const { isAdmin } = useAuth();
+  return isAdmin ? <TeamPage /> : <Navigate to="/" replace />; // the server refuses everyone else too
 }
 
 function TeamPage() {
@@ -40,7 +40,7 @@ function TeamPage() {
 
   const active = users.filter((u) => u.active);
   const tiles = [
-    ["People with access", active.length], ["HR", active.filter((u) => u.role === "HR").length],
+    ["People with access", active.length], ["HR", active.filter((u) => u.role !== "Interviewer").length],
     ["Interviewers", active.filter((u) => u.role === "Interviewer").length], ["Deactivated", users.length - active.length],
   ];
 
@@ -69,7 +69,7 @@ function TeamPage() {
         </table>
       </Card>
       <p className="mt-3.5 text-xs text-ink-3">
-        <b>HR</b> can create and edit openings, run the resume ranker, generate JDs and manage this team. <b>Interviewers</b> can view openings
+        <b>HR</b> can create and edit openings, run the resume ranker and generate JDs. <b>HR Admins</b> can also manage this team. <b>Interviewers</b> can view openings
         and candidates, move candidates between stages and add feedback.
       </p>
 
@@ -95,7 +95,7 @@ function PersonRow({ person, onReset, onDeactivate }) {
   const { user: me } = useAuth();
   const toast = useToast();
   const update = useUpdateUser();
-  const isMe = person.id === me.id; // you can't remove your own access, so HR can't lock itself out
+  const isMe = person.id === me.id; // you can't remove your own access, so there is always an HR Admin
 
   const save = (changes, message) =>
     update.mutate({ id: person.id, ...changes }, { onSuccess: () => toast(message), onError: (e) => toast(e.message, true) });
@@ -116,11 +116,11 @@ function PersonRow({ person, onReset, onDeactivate }) {
         <Select
           aria-label={`Role for ${person.name}`}
           value={update.variables?.role && update.isPending ? update.variables.role : person.role}
-          onChange={(e) => save({ role: e.target.value }, `${person.name} is now ${e.target.value === "HR" ? "HR" : "an interviewer"}`)}
+          onChange={(e) => save({ role: e.target.value }, `${person.name} is now ${{ "HR Admin": "an HR Admin", HR: "HR", Interviewer: "an interviewer" }[e.target.value]}`)}
           disabled={isMe || update.isPending}
           className="h-8 text-[12.5px]"
         >
-          <option>HR</option><option>Interviewer</option>
+          <option>HR Admin</option><option>HR</option><option>Interviewer</option>
         </Select>
       </td>
       <td className={`${td} ${dim} whitespace-nowrap`}><AccountStatus person={person} /></td>

@@ -30,11 +30,13 @@ Internal hiring system for Beyond, used by HR and interviewers.
    - **Scheduler agent**: when a candidate moves to Interview, it suggests three times when all the opening's interviewers are free. HR picks one in the inbox, and only then is it booked. Interviewers must be entered on the opening by the name or email they have in Team & access. The calendar is inside the app, not Google Calendar. To fill it with made-up meetings, run `.\.venv\Scripts\python -m scripts.add_practice_meetings`. Office hours use `TIMEZONE` in `.env`.
    - **Outreach agent**: drafts a shortlist invite, an interview confirmation or a polite rejection. HR can edit each one before approving it. **No real emails are sent yet**: approved ones are only saved, and shown on the candidate's page. The AI sees only the job title, never candidate data. Without Gemini, it uses standard texts.
 
-**Accounts & roles**: everyone signs in with email and password. HR admins manage people on **Team & access** (`/team`).
-- **HR** can create and edit openings, run the ranker, generate JDs and manage the team.
+**Accounts & roles**: everyone signs in with email and password. HR Admins manage people on **Team & access** (`/team`).
+- **HR Admins** can do everything HR can, and are the only ones who can add and manage accounts.
+- **HR** can create and edit openings, run the ranker and generate JDs.
 - **Interviewers** can view openings and candidates, move candidates between stages, and comment.
 - Roles are enforced on the server. Comments and stage changes are signed with the real account name.
 - New people get a temporary password and must choose their own when they first sign in.
+- **Forgot your password?** on the sign-in page emails a link that works once, for 60 minutes. This needs a free [Brevo](https://www.brevo.com) account: verify a sender address there, then set `BREVO_API_KEY` and `MAIL_FROM` in `.env`. Without them, a local copy prints the link in the backend's terminal, and a deployed one tells people to ask an HR Admin.
 - Sessions last 14 days. Repeated failed sign-ins lock that account out for 15 minutes.
 
 ## How it works
@@ -179,7 +181,8 @@ builds the React app, updates the database tables, and starts the server.
    | `DATABASE_URL` | Neon's connection string with **connection pooling off** (no `-pooler` in the address). `neon init` saves it in `.env` as `DATABASE_URL_UNPOOLED` |
    | `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | The keys of the bucket: in `.env` after `neon init`, or in Neon under **Connect → Storage** |
    | `GEMINI_API_KEY` | Your Gemini key |
-   | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | The first HR admin, created automatically on first start |
+   | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | The first HR Admin, created automatically on first start |
+   | `BREVO_API_KEY`, `MAIL_FROM` | Optional: sends "forgot password" emails. Leave the key empty or type `off` to keep it switched off |
    | `MCP_TOKEN` | Optional, see above. Leave it empty or type `off` to keep it switched off |
    | `LANGSMITH_API_KEY` | Optional, see [LangSmith](#watch-the-ai-at-work-langsmith). Leave it empty or type `off` to keep it switched off |
 

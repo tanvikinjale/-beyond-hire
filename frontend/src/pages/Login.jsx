@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Navigate, useSearchParams } from "react-router";
+import { Link, Navigate, useSearchParams } from "react-router";
 
-import { Button, Card, ErrorBox, Field, Logo } from "../components/ui.jsx";
+import SignedOutPage from "../components/SignedOutPage.jsx";
+import { Button, ErrorBox, Field } from "../components/ui.jsx";
 import { useAuth } from "../hooks/useAuth.jsx";
 
 export default function Login() {
@@ -28,18 +29,14 @@ export default function Login() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center p-6">
-      <title>Sign in · Beyond Hire</title>
-      <Card as="form" onSubmit={submit} className="w-[min(420px,100%)] px-8 pb-7 pt-[34px]">
-        <div className="text-center"><Logo className="text-[26px]" /></div>
-        <h1 className="mb-1 mt-[18px] text-center text-[22px] font-semibold tracking-[-.035em]">Welcome back!</h1>
-        <p className="mb-[26px] text-center text-ink-3">Sign in to manage openings and candidates</p>
+    <SignedOutPage tab="Sign in" title="Welcome back!" text="Sign in to manage openings and candidates">
+      <form onSubmit={submit}>
         {error && <ErrorBox>{error}</ErrorBox>}
         <Field label="Email" name="email" type="email" autoComplete="username" required autoFocus />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required />
         <Button type="submit" kind="primary" disabled={busy} className="mt-1.5 h-11 w-full">{busy ? "Signing in…" : "Sign in"}</Button>
-        <p className="mt-[18px] text-center text-xs text-ink-3">Forgot your password? Ask an HR admin to reset it.</p>
-      </Card>
-    </main>
+        <p className="mt-[18px] text-center text-xs"><Link to="/forgot-password" className="text-link hover:underline">Forgot your password?</Link></p>
+      </form>
+    </SignedOutPage>
   );
 }

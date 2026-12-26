@@ -12,7 +12,7 @@ Read this before every task in this repo.
 Beyond Hire is an internal hiring tool used by HR and interviewers. See `README.md` for the feature list.
 - **Openings**: job roles with a pipeline: New → Shortlisted → Interview → Offer → Hired / Rejected.
 - **Resume Ranker**: Stage A uses Gemini embeddings for semantic similarity. Stage B is a Gemini structured review. Final score = 0.60 × AI review + 0.25 × semantic + 0.15 × academics.
-- **Accounts**: two roles, `HR` and `Interviewer`, enforced on the server.
+- **Accounts**: three roles, `HR Admin` (HR plus managing accounts), `HR` and `Interviewer`, enforced on the server.
 
 ## Tech stack (target, reached in Phase 0)
 - **Backend:** Python + FastAPI (`app/main.py`). Only JSON APIs live under `/api/...`.
@@ -45,7 +45,7 @@ cd frontend; npm install; npm run dev         # frontend on http://localhost:517
 ## Rules that must never be broken
 1. **The app must work without a Gemini key.** Every AI feature needs a simple local fallback, like the existing `local_review()` and TF-IDF scorer. If a fallback isn't possible, hide the feature and show a clear message.
 2. **Agents propose, humans decide.** No agent may send an email, book a meeting, reject a candidate or change a stage on its own. It creates a pending item in the approval inbox, and an HR user approves it.
-3. **Permissions are checked on the server.** Use `Depends(require_hr)` or `Depends(current_user)` on every new API route. Hiding a button in the UI is not enough.
+3. **Permissions are checked on the server.** Use `Depends(require_admin)`, `Depends(require_hr)` or `Depends(current_user)` on every new API route. Hiding a button in the UI is not enough.
 4. **Resumes are untrusted input.** Keep the prompt-injection guard: wrap resume text in tags, tell the model to ignore instructions inside it, and use structured output (`response_schema`). Never let resume text decide which tool an agent calls.
 5. **No bias inputs.** Scoring must not use name, gender, age, photo, religion, caste, marital status or hometown. College name may be shown to HR but must not affect the AI score.
 6. **Keep secrets and candidate data out of git.** `.env`, `data/` and `.venv/` stay in `.gitignore`. Use fake or synthetic resumes for tests and demos.
