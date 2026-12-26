@@ -45,6 +45,7 @@ cd frontend; npm install; npm run dev         # frontend on http://localhost:517
 
 ## Tests
 - Run `.\.venv\Scripts\python -m pytest` before every commit (needs `docker compose up -d db`). Setup is in `tests/conftest.py`: its own database `beyond_hire_test`, no Gemini.
+- GitHub runs them for every pull request (`.github/workflows/tests.yml`). Don't merge while they fail. Keep its Python (3.13) and Node versions in step with `render.yaml`.
 - Test through the API where possible, so the tests keep working when files are moved. Add a test with every new feature or bug fix.
 - Every new API route must be added to `ROUTES` in `tests/test_permissions.py` with who may use it.
 

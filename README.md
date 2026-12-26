@@ -143,6 +143,8 @@ docker compose up -d db
 .\.venv\Scripts\python -m pytest
 ```
 
+GitHub also runs them, and builds the React app, for every pull request (`.github/workflows/tests.yml`). The result shows at the bottom of the pull request.
+
 They use their own database, `beyond_hire_test`, which is deleted and rebuilt on every run, and never your real data. Gemini is off, so they're free and don't measure how good the AI is. For that, see [How good is the scoring?](#how-good-is-the-scoring)
 
 ## Ask an AI assistant about your candidates (MCP)
