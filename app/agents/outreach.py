@@ -81,7 +81,7 @@ def write(kind, role):
     global _ai_paused_until
     with _ai_lock:
         if time.monotonic() >= _ai_paused_until:
-            result = base.ask(SYSTEM_PROMPT, f"Task: {TASKS[kind]}\n\n<job_title>{base.as_data(role[:200])}</job_title>",
+            result = base.ask(AGENT, SYSTEM_PROMPT, f"Task: {TASKS[kind]}\n\n<job_title>{base.as_data(role[:200])}</job_title>",
                               Draft, is_good=lambda d: _is_good(d, role))
             if result:
                 draft, model = result

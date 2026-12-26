@@ -54,6 +54,16 @@ FAIRNESS_GAP = _f("FAIRNESS_GAP", 10)
 TIMEZONE = os.getenv("TIMEZONE", "").strip() or "Asia/Kolkata"
 # The secret an AI assistant needs to read data through /mcp (see mcp_server.py). Empty: the MCP server is off.
 MCP_TOKEN = os.getenv("MCP_TOKEN", "").strip()
+# Records every AI step on the LangSmith website (see tracing.py). Without a key it's off.
+LANGSMITH_API_KEY = os.getenv("LANGSMITH_API_KEY", "").strip()
+if LANGSMITH_API_KEY.lower() == "off":
+    LANGSMITH_API_KEY = ""
+LANGSMITH_ENDPOINT = os.getenv("LANGSMITH_ENDPOINT", "").strip() or "https://api.smith.langchain.com"
+# Where the records go in LangSmith: this agent, and local, development, staging or production
+LANGSMITH_AGENT_ID = os.getenv("LANGSMITH_AGENT_ID", "").strip() or "hiringagent"
+LANGSMITH_AGENT_ENVIRONMENT = os.getenv("LANGSMITH_AGENT_ENVIRONMENT", "").strip() or "local"
+# Also send resumes, prompts and answers. Only for made-up resumes!
+LANGSMITH_SHOW_TEXT = os.getenv("LANGSMITH_SHOW_TEXT", "0").strip() == "1"
 # Keep resumes in this online storage bucket instead of in DATA_DIR/resumes (see files.py)
 RESUME_BUCKET = os.getenv("RESUME_BUCKET", "").strip()
 LLM_CONCURRENCY = max(1, int(_f("LLM_CONCURRENCY", 2)))

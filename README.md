@@ -64,6 +64,7 @@ flowchart TB
     server <--> files[("Resume files: data folder, or Neon storage when hosted")]
     ranking -.-> gemini["Google Gemini (local fallback without a key)"]
     agents -.-> gemini
+    server -.->|"optional: times, tokens and scores, no resume text"| langsmith["LangSmith"]
 ```
 
 The scheduler uses fixed rules, not AI. Interview kits and debriefs change nothing about a candidate, so they appear on the candidate's
@@ -148,6 +149,22 @@ Good to know:
   phone numbers, resume files, private notes or comments. Check that your company allows this before using real candidates.
 - The assistant must be able to send a token in a header. Some, such as claude.ai in the browser, may only support a sign-in page instead.
 
+## Watch the AI at work (LangSmith)
+[LangSmith](https://smith.langchain.com) is a website that shows what an AI app did: every step of a ranking, every Gemini request, how long
+it took, how many tokens it used and what failed. It's optional, and off until you add a key.
+
+1. Sign up at [smith.langchain.com](https://smith.langchain.com), then create an API key in **Settings → API Keys**.
+   Also [create an agent](https://docs.langchain.com/langsmith/create-an-agent) with the ID `hiringagent`: LangSmith refuses records for an agent that doesn't exist.
+2. Put it in `.env` as `LANGSMITH_API_KEY=...` and restart the backend. For an EU account, also change `LANGSMITH_ENDPOINT` (see `.env.example`).
+3. Run a ranking, then open the agent **hiringagent** in LangSmith, environment **local** (**production** on Render). Look for **Resume ranking**, and click it to see the steps inside.
+
+Good to know:
+- LangSmith is run by another company, so resumes, names, contact details, prompts and answers are replaced with `[hidden]` before
+  anything is sent. Scores, model names, times, token counts and the kind of error are sent. The list of what may be sent is `SHOWN` in `app/tracing.py`.
+- To see the full prompts and answers while testing with **made-up** resumes, set `LANGSMITH_SHOW_TEXT=1`. Never do that with real candidates.
+- Answers that come from the app's cache cost nothing and make no Gemini request, so none is shown.
+- If LangSmith is down, the app keeps working.
+
 ## Deploy to Render
 
 The app runs on Render's **free** plan. Its database and the uploaded resumes are on [Neon](https://neon.com), also free. `render.yaml`
@@ -164,6 +181,7 @@ builds the React app, updates the database tables, and starts the server.
    | `GEMINI_API_KEY` | Your Gemini key |
    | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | The first HR admin, created automatically on first start |
    | `MCP_TOKEN` | Optional, see above. Leave it empty or type `off` to keep it switched off |
+   | `LANGSMITH_API_KEY` | Optional, see [LangSmith](#watch-the-ai-at-work-langsmith). Leave it empty or type `off` to keep it switched off |
 
 4. **Sign in:** once it's live, open `https://beyond-hire-xxxx.onrender.com`, sign in as the admin, and add your team under **Team & access**.
 
