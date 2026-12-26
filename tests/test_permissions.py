@@ -5,6 +5,7 @@ A new address makes test_every_route_is_listed fail until it's added here, so no
 import re
 
 import pytest
+from fastapi.routing import iter_route_contexts
 
 ANYONE, SIGNED_IN, HR, ADMIN = "anyone", "signed in", "HR", "HR Admin"
 ROUTES = {
@@ -61,7 +62,9 @@ def call(client, route):
 
 
 def test_every_route_is_listed(app):
-    found = {f"{method} {route.path}" for route in app.routes if getattr(route, "path", "").startswith("/api/") for method in route.methods - {"HEAD"}}
+    # app.routes alone doesn't show the routes inside the files of app/api/
+    routes = [route for route in iter_route_contexts(app.routes) if (route.path or "").startswith("/api/")]
+    found = {f"{method} {route.path}" for route in routes for method in route.methods - {"HEAD"}}
     assert found == set(ROUTES)
 
 
