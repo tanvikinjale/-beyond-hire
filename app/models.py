@@ -117,6 +117,7 @@ class Candidate(Base):
     resume_path: Mapped[Optional[str]]
     resume_link: Mapped[Optional[str]]
     source_file: Mapped[Optional[str]]
+    resume_fingerprint: Mapped[Optional[str]]  # the same for two copies of a resume. See app/repeats.py.
     scored_by: Mapped[Optional[str]]
     status: Mapped[Optional[str]]
     stage: Mapped[Optional[str]] = _text("New")
