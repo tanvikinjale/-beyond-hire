@@ -40,6 +40,10 @@ files.check_ready()
 auth.bootstrap_admin()
 
 
+# All that someone with a temporary password can use until they choose their own
+TEMP_PASSWORD_PATHS = {"/api/me", "/api/me/password", "/api/auth/login", "/api/auth/logout"}
+
+
 @app.middleware("http")
 async def auth_gate(request: Request, call_next):
     """Every /api/ call needs a signed-in user, except signing in. The pages hold no data, so anyone can load them."""
@@ -49,6 +53,8 @@ async def auth_gate(request: Request, call_next):
         request.state.user = await run_in_threadpool(auth.user_from_request, request)
         if not request.state.user and path != "/api/auth/login":
             return JSONResponse({"detail": "Please sign in"}, status_code=401)
+        if request.state.user and request.state.user["must_change"] and path not in TEMP_PASSWORD_PATHS:
+            return JSONResponse({"detail": "Choose your own password first"}, status_code=403)
     resp = await call_next(request)
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "DENY")
