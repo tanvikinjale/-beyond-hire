@@ -1,18 +1,17 @@
 """Job openings, their dashboard, and help with writing the job description."""
-from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
-from sqlalchemy import case, delete, func, select
+from sqlalchemy import delete
 
 from .. import files, scoring
 from ..agents import memory
 from ..auth import require_hr
-from ..database import candidate_out, now, session_scope
+from ..database import now, session_scope
 from ..extract import clean, extract_bytes
-from ..models import STAGES, AgentMemory, Candidate, FairnessCheck, Opening, Run
-from .common import BEST_FIRST, find_opening
+from ..models import AgentMemory, Opening
+from ..services import openings
 
 router = APIRouter()
 
@@ -49,7 +48,7 @@ class OpeningPatch(BaseModel):
 def list_reasons(oid: int, u=Depends(require_hr)):
     """Why HR decided against the AI, newest first. The AI sees the first "used" of them."""
     with session_scope() as s:
-        find_opening(s, oid)
+        openings.find(s, oid)
         reasons = [m.to_dict() for m in memory.for_opening(s, oid)]
     return {"reasons": reasons, "used": min(memory.MAX_REASONS, len(reasons))}
 
@@ -62,19 +61,10 @@ def delete_reason(mid: int, u=Depends(require_hr)):
     return {"ok": True}
 
 
-# one "how many candidates are in this stage" column per stage
-STAGE_COUNTS = [func.count(Candidate.id).filter(Candidate.stage == st) for st in STAGES]
-
-
 @router.get("/api/openings")
 def list_openings():
-    status_order = case((Opening.status == "Open", 0), (Opening.status == "On hold", 1), else_=2)
     with session_scope() as s:
-        rows = s.execute(select(Opening, func.count(Candidate.id), *STAGE_COUNTS)
-                         .outerjoin(Candidate, Candidate.opening_id == Opening.id)
-                         .group_by(Opening.id).order_by(status_order, Opening.created_at.desc(), Opening.id))
-        return [{**o.to_dict(), "candidates": total, "pipeline": dict(zip(STAGES, counts))}
-                for o, total, *counts in rows]
+        return openings.with_counts(s)
 
 
 @router.post("/api/openings")
@@ -92,14 +82,14 @@ def create_opening(body: OpeningIn, u=Depends(require_hr)):
 @router.get("/api/openings/{oid}")
 def get_opening(oid: int):
     with session_scope() as s:
-        return find_opening(s, oid).to_dict()
+        return openings.find(s, oid).to_dict()
 
 
 @router.patch("/api/openings/{oid}")
 def update_opening(oid: int, body: OpeningPatch, u=Depends(require_hr)):
     d = {k: v for k, v in body.model_dump().items() if v is not None}
     with session_scope() as s:
-        o = find_opening(s, oid)
+        o = openings.find(s, oid)
         if d:
             for k, v in d.items():
                 setattr(o, k, v)
@@ -111,7 +101,7 @@ def update_opening(oid: int, body: OpeningPatch, u=Depends(require_hr)):
 @router.delete("/api/openings/{oid}")
 def delete_opening(oid: int, u=Depends(require_hr)):
     with session_scope() as s:
-        find_opening(s, oid)
+        openings.find(s, oid)
         # the database also deletes its runs, candidates, events and comments (ON DELETE CASCADE)
         s.execute(delete(Opening).where(Opening.id == oid))
     files.delete_opening(oid)
@@ -153,23 +143,4 @@ def generate_jd(body: JDGenIn, u=Depends(require_hr)):
 @router.get("/api/openings/{oid}/dashboard")
 def dashboard(oid: int):
     with session_scope() as s:
-        o = find_opening(s, oid).to_dict()
-        total, scored, avg_score, *counts = s.execute(
-            select(func.count(), func.count(Candidate.final_score), func.avg(Candidate.final_score), *STAGE_COUNTS)
-            .where(Candidate.opening_id == oid)).one()
-        top = [candidate_out(c) for c in s.scalars(
-            select(Candidate).where(Candidate.opening_id == oid, Candidate.final_score.is_not(None),
-                                    Candidate.stage != "Rejected").order_by(*BEST_FIRST).limit(5))]
-        # FILTER counts only the rows that match
-        checked, passed, to_review = s.execute(
-            select(func.count(), func.count().filter(FairnessCheck.flagged == 0),
-                   func.count().filter(FairnessCheck.flagged == 1, FairnessCheck.reviewed_by.is_(None)))
-            .select_from(FairnessCheck).join(Candidate).where(Candidate.opening_id == oid)).one()
-        runs = [{**r.to_dict(), "stats": r.stats or {}} for r in s.scalars(
-            select(Run).where(Run.opening_id == oid).order_by(Run.created_at.desc()).limit(10))]
-    created = datetime.fromisoformat(o["created_at"])
-    days_open = (datetime.now(timezone.utc) - created).days
-    return {"opening": o, "total": total, "scored": scored,
-            "avg_score": round(avg_score, 1) if avg_score is not None else None,
-            "pipeline": dict(zip(STAGES, counts)), "top": top, "runs": runs, "days_open": days_open,
-            "fairness": {"checked": checked, "passed": passed, "to_review": to_review}}
+        return openings.dashboard(s, oid)

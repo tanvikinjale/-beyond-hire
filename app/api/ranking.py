@@ -11,7 +11,8 @@ from ..agents import ranking_runs
 from ..auth import require_hr
 from ..database import session_scope
 from ..models import STAGES, Run
-from .common import find_opening, safe_name
+from ..services import openings
+from .common import safe_name
 
 router = APIRouter()
 
@@ -54,7 +55,7 @@ async def rank(oid: int,
                speed: str = Form("balanced"),
                u=Depends(require_hr)):
     with session_scope() as s:
-        o = find_opening(s, oid)
+        o = openings.find(s, oid)
     jd = (jd_text or o.description or "").strip()
     if len(jd) < 50:
         raise HTTPException(400, "Job description must be at least 50 characters. Add it on the opening's Job Description tab.")

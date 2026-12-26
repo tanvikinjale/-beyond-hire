@@ -16,6 +16,7 @@ Beyond Hire is an internal hiring tool used by HR and interviewers. See `README.
 
 ## Tech stack (target, reached in Phase 0)
 - **Backend:** Python + FastAPI. `app/main.py` starts the app and connects its parts. The routes are in `app/api/`, one file per subject, and a new file there must be added to the list in `main.py`. Only JSON APIs live under `/api/...`.
+  - **Rules go in `app/services/`**, not in the routes. A route reads the request, calls a service or an agent, and returns the answer. Services never import FastAPI: to refuse something they raise `Refused`, `NotFound` or `NotAllowed` from `services/errors.py`, and `main.py` turns those into 400, 404 and 403.
 - **Database:** PostgreSQL with the **pgvector** extension, accessed through **SQLAlchemy 2.0** models (`app/models.py`) with **Alembic** migrations (`alembic/`). The connection string comes from `DATABASE_URL` in `.env`.
   - Locally: Postgres in Docker (`docker compose up -d db`). Hosted: Neon or Render Postgres.
   - Resume embeddings are stored in a `vector` column, so similarity search can run inside Postgres.
