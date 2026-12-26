@@ -7,7 +7,7 @@ import CredentialsDialog from "../components/team/CredentialsDialog.jsx";
 import { useToast } from "../components/Toast.jsx";
 import { Avatar, Button, Card, PageLoading, Pill, Select, StatTiles, td, th, tr } from "../components/ui.jsx";
 import { useAuth } from "../hooks/useAuth.jsx";
-import { useTeam, useUpdateUser } from "../hooks/useTeam.js";
+import { needsPassword, useTeam, useUpdateUser } from "../hooks/useTeam.js";
 import { ago, formatDate } from "../lib/format.js";
 import { temporaryPassword } from "../lib/password.js";
 
@@ -80,6 +80,7 @@ function TeamPage() {
       {dialog?.type === "reset" && (
         <ConfirmDialog title="Reset password?" confirmLabel="Reset password" onConfirm={resetPassword} onClose={close}>
           <b className="text-ink">{dialog.user.name}</b> will be signed out everywhere, and their current password will stop working. You'll get a temporary one to share with them.
+          {needsPassword(dialog.user) && " Anyone can send a request with this email, so first check with them that it was really them."}
         </ConfirmDialog>
       )}
       {dialog?.type === "deactivate" && (
@@ -129,7 +130,7 @@ function PersonRow({ person, onReset, onDeactivate }) {
       <td className={`${td} whitespace-nowrap text-right`}>
         {!isMe && (person.active ? (
           <div className="flex justify-end gap-1.5">
-            <Button size="sm" onClick={onReset}>Reset password</Button>
+            <Button size="sm" kind={needsPassword(person) ? "primary" : "default"} onClick={onReset}>Reset password</Button>
             <Button size="sm" kind="danger" onClick={onDeactivate}>Deactivate</Button>
           </div>
         ) : (
@@ -142,5 +143,6 @@ function PersonRow({ person, onReset, onDeactivate }) {
 
 function AccountStatus({ person }) {
   if (!person.active) return <Pill>Deactivated</Pill>;
+  if (needsPassword(person)) return <Pill kind="amber">Forgot password · {ago(person.reset_requested_at)}</Pill>;
   return person.must_change ? <Pill kind="amber">Must set password</Pill> : <Pill kind="green">Active</Pill>;
 }

@@ -3,6 +3,7 @@ import { NavLink } from "react-router";
 import { useAuth } from "../hooks/useAuth.jsx";
 import { useInbox } from "../hooks/useInbox.js";
 import { useOpenings } from "../hooks/useOpenings.js";
+import { needsPassword, useTeam } from "../hooks/useTeam.js";
 
 function Item({ to, icon, count, end, onClick, children }) {
   return (
@@ -24,9 +25,9 @@ function Item({ to, icon, count, end, onClick, children }) {
 }
 
 /** A number that asks for attention. */
-const Badge = ({ children }) => (
+const Badge = ({ children, what = "waiting for a decision" }) => (
   <span className="inline-block min-w-5 rounded-full bg-brand px-1.5 py-0.5 text-center text-white group-[.active]:bg-white/25">
-    {children}<span className="sr-only"> waiting for a decision</span>
+    {children}<span className="sr-only"> {what}</span>
   </span>
 );
 
@@ -37,6 +38,8 @@ export default function Sidebar({ collapsed, open, onNavigate }) {
   const { user, isAdmin, isHR } = useAuth();
   const { data: openings } = useOpenings();
   const { data: inbox } = useInbox();
+  const { data: team } = useTeam();
+  const forgot = team?.filter(needsPassword).length;
   const active = openings?.filter((o) => o.status !== "Closed") ?? [];
 
   return (
@@ -50,7 +53,9 @@ export default function Sidebar({ collapsed, open, onNavigate }) {
           {isHR && (
             <Item to="/inbox" icon="✉" count={inbox?.pending.length ? <Badge>{inbox.pending.length}</Badge> : ""} onClick={onNavigate}>Inbox</Item>
           )}
-          {isAdmin && <Item to="/team" icon="👥" onClick={onNavigate}>Team & access</Item>}
+          {isAdmin && (
+            <Item to="/team" icon="👥" count={forgot ? <Badge what="waiting for a new password">{forgot}</Badge> : ""} onClick={onNavigate}>Team & access</Item>
+          )}
         </nav>
         <div className={heading}>Active roles {openings && <span className="font-semibold text-ink-3">· {active.length}</span>}</div>
         <nav aria-label="Active roles">

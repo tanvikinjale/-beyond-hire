@@ -36,7 +36,7 @@ Internal hiring system for Beyond, used by HR and interviewers.
 - **Interviewers** can view openings and candidates, move candidates between stages, and comment.
 - Roles are enforced on the server. Comments and stage changes are signed with the real account name.
 - New people get a temporary password and must choose their own when they first sign in.
-- **Forgot your password?** on the sign-in page emails a link that works once, for 60 minutes. This needs a free [Brevo](https://www.brevo.com) account: verify a sender address there, then set `BREVO_API_KEY` and `MAIL_FROM` in `.env`. Without them, a local copy prints the link in the backend's terminal, and a deployed one tells people to ask an HR Admin.
+- **Forgot your password?** on the sign-in page tells the HR Admins, who see it on **Team & access** and hand over a temporary password. An HR Admin who forgot their own can ask another HR Admin, or run `.\.venv\Scripts\python -m app.reset_password`.
 - Sessions last 14 days. Repeated failed sign-ins lock that account out for 15 minutes.
 
 ## How it works
@@ -182,7 +182,6 @@ builds the React app, updates the database tables, and starts the server.
    | `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | The keys of the bucket: in `.env` after `neon init`, or in Neon under **Connect → Storage** |
    | `GEMINI_API_KEY` | Your Gemini key |
    | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | The first HR Admin, created automatically on first start |
-   | `BREVO_API_KEY`, `MAIL_FROM` | Optional: sends "forgot password" emails. Leave the key empty or type `off` to keep it switched off |
    | `MCP_TOKEN` | Optional, see above. Leave it empty or type `off` to keep it switched off |
    | `LANGSMITH_API_KEY` | Optional, see [LangSmith](#watch-the-ai-at-work-langsmith). Leave it empty or type `off` to keep it switched off |
 
