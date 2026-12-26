@@ -14,8 +14,8 @@ from pathlib import Path
 
 from sqlalchemy import delete, select, update
 
-from . import config, files, pipeline, repeats, scoring
-from .agents import fairness
+from . import config, files, repeats, scoring
+from .agents import actions, fairness
 from .database import add_event, now, session_scope
 from .extract import MIN_TEXT, clean, dedupe, extract_bytes, fetch_drive, fingerprint, load_sheet
 from .models import Candidate, Opening, RankingJob, Run, strip_nul
@@ -448,9 +448,20 @@ def score(job, p):
         c["rank"] = i
         job.items[c["i"]].update(status="ranked", score=c["final_score"], note=f"#{i} · " + (job.items[c["i"]]["note"] or ""))
     job.stage_end("score", f"weights AI {w_llm:.2f} · semantic {w_emb:.2f} · academic {w_acad:.2f}")
-    # Top picks are shortlisted when the results are saved, if they are at least a partial match (>= 50)
+    # Top picks are suggested for Shortlisted when the results are saved, if they are at least a partial match (>= 50)
     picks = [c["i"] for c in short if c["rank"] <= p["top_k"] and c["final_score"] >= 50]
     return {"cands": short + others, "weights": [w_llm, w_emb, w_acad], "picks": picks}
+
+
+def _suggest_shortlisting(s, row, check):
+    """HR decides who is shortlisted. The interview kit and the draft email follow once they approve."""
+    reason = f"Ranked #{row.rank} with a score of {row.final_score}"
+    if row.summary:
+        reason += f": {row.summary}"
+    if check and check["flagged"]:
+        reason += " Look at the fairness check first: it found a gap."
+    actions.propose(s, agent="Resume Ranker", action_type="change_stage", candidate=row, reason=reason,
+                    payload={"stage": "Shortlisted", "from_stage": "New"})
 
 
 def save(job, p):
@@ -458,7 +469,7 @@ def save(job, p):
     checks = fairness.finish(job, p)
     job.stage_start("save", 97)
     repeats.add_missing_fingerprints(job.opening_id)
-    updated = kept = 0
+    updated = kept = suggested = 0
     stats = {"total": len(p["cands"]), "fetched": p["fetched"], "scored": len(p["short"]), "top_k": min(p["top_k"], len(p["short"])),
              "model": ", ".join(_models_used(p)) if config.gemini_enabled() else "local", "embedding": p["embedding"],
              "weights": [round(w[0], 2), round(w[1], 2), round(w[2], 2)], "speed": job.speed, "ai_calls": job.ai_calls,
@@ -499,13 +510,15 @@ def save(job, p):
                 note = (f"Ranked #{c['rank']} with score {c['final_score']}" if c.get("rank") else c.get("status", ""))
                 add_event(s, row.id, "created", None, "New", "Resume Ranker", note)
             if c["i"] in p["picks"] and row.stage == "New":
-                pipeline.move(s, row, "Shortlisted", "Resume Ranker", "Auto-shortlisted: top pick with score ≥ 50")
+                _suggest_shortlisting(s, row, checks.get(c["i"]))
+                suggested += 1
             if c["i"] in checks:
                 fairness.record(s, row, checks[c["i"]])
             job.items[c["i"]]["cid"] = row.id
         stats.update(updated=updated, kept=kept)
         run.stats = stats
     again = f", {updated + kept} of them already in this opening" if updated + kept else ""
-    job.stage_end("save", f"{len(p['cands'])} candidates saved{again}")
+    inbox = f", {suggested} suggested for Shortlisted in the inbox" if suggested else ""
+    job.stage_end("save", f"{len(p['cands'])} candidates saved{again}{inbox}")
     job.finish(stats)
     return {}

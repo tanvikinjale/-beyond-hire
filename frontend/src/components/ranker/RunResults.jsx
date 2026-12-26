@@ -1,21 +1,24 @@
 import { Link } from "react-router";
 
+import { useInbox } from "../../hooks/useInbox.js";
 import { useRunCandidates } from "../../hooks/useRanker.js";
 import { plural } from "../../lib/format.js";
 import { resumeUrl } from "../../lib/resume.js";
 import FairnessBadge from "../FairnessBadge.jsx";
 import ScoreRing from "../ScoreRing.jsx";
-import { Button, Card, EmptyState, Pill, StatTiles, Tag, td, tr } from "../ui.jsx";
+import { Button, Card, EmptyState, Notice, Pill, StatTiles, Tag, td, tr } from "../ui.jsx";
 
 /** What one ranking run found. stats is the run's summary, saved when it finished. */
 export default function RunResults({ openingId, runId, stats = {} }) {
   const { data: candidates, error } = useRunCandidates(openingId, runId);
+  const { data: inbox } = useInbox(); // empty for interviewers
   if (!candidates) return <EmptyState title={error ? "Couldn't load the results" : "Loading results…"}>{error?.message}</EmptyState>;
   if (!candidates.length) return <EmptyState title="No results for this run">Its candidates were ranked again later or deleted.</EmptyState>;
 
   const ranked = candidates.filter((c) => c.final_score != null);
   const unranked = candidates.filter((c) => c.final_score == null);
   const topK = stats.top_k ?? 10;
+  const waiting = (inbox?.pending ?? []).filter((a) => a.agent === "Resume Ranker" && candidates.some((c) => c.id === a.candidate_id)).length;
   const missing = (stats.total ?? candidates.length) - candidates.length;
   const top = ranked.slice(0, topK);
   const more = ranked.slice(topK);
@@ -34,6 +37,11 @@ export default function RunResults({ openingId, runId, stats = {} }) {
         </div>
       </div>
       <StatTiles tiles={tiles} />
+      {waiting > 0 && (
+        <Notice>
+          {plural(waiting, "top pick")} suggested for <b>Shortlisted</b>. Nobody moves until HR approves it in the <Link to="/inbox" className="text-link hover:underline">Inbox</Link>.
+        </Notice>
+      )}
       {missing > 0 && (
         <p className="mb-3 text-xs text-ink-3">
           {plural(missing, "candidate")} from this run not shown: they appear with another ranking, or were deleted.

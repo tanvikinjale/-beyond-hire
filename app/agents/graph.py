@@ -44,7 +44,7 @@ class State(TypedDict, total=False):
     fetched: int
     embedding: str
     reviews: Annotated[List[dict], operator.add]  # parallel reviews are added together, not overwritten
-    picks: List[int]  # numbers of the candidates who will be shortlisted
+    picks: List[int]  # numbers of the candidates the ranking suggests for Shortlisted
     fairness: Annotated[List[dict], operator.add]
 
 
