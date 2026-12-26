@@ -12,6 +12,7 @@ from . import auth, config, files, mcp_server
 from .agents import ranking_runs
 from .api import auth as auth_api, candidates, inbox, openings, ranking, users
 from .database import check_ready
+from .services import errors
 
 
 @asynccontextmanager
@@ -59,6 +60,13 @@ async def auth_gate(request: Request, call_next):
 async def bad_value(request: Request, exc: DataError):
     """Postgres refused a value, e.g. a number that is too big for its column."""
     return JSONResponse({"detail": "One of the values is not valid"}, status_code=400)
+
+
+@app.exception_handler(errors.Refused)
+async def refused(request: Request, exc: errors.Refused):
+    """The rules in app/services/ said no."""
+    status = {errors.NotFound: 404, errors.NotAllowed: 403}.get(type(exc), 400)
+    return JSONResponse({"detail": str(exc)}, status_code=status)
 
 
 @app.get("/healthz")
