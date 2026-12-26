@@ -1,0 +1,4 @@
+-r requirements.txt
+# Only needed to run the tests, so the live server doesn't install it
+pytest==9.2.0
+httpx2==2.18.1
