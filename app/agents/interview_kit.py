@@ -9,9 +9,9 @@ from typing import List
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from .. import scoring
-from ..database import add_event, now, session_scope
-from ..models import Candidate, InterviewKit, Opening
+from ..ai import scoring
+from ..core.database import add_event, now, session_scope
+from ..core.models import Candidate, InterviewKit, Opening
 from . import base
 
 log = logging.getLogger(__name__)

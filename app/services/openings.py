@@ -3,8 +3,8 @@ from datetime import datetime, timezone
 
 from sqlalchemy import case, func, select
 
-from ..database import candidate_out
-from ..models import STAGES, Candidate, FairnessCheck, Opening, Run
+from ..core.database import candidate_out
+from ..core.models import STAGES, Candidate, FairnessCheck, Opening, Run
 from .candidates import BEST_FIRST
 from .errors import NotFound
 

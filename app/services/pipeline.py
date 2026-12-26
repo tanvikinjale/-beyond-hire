@@ -1,6 +1,6 @@
 """Moving candidates through the hiring stages. Every move goes through here: by hand, from the inbox, or by the ranker."""
-from .agents import interview_kit, outreach, scheduler
-from .database import add_event, run_after_commit
+from ..agents import interview_kit, outreach, scheduler
+from ..core.database import add_event, run_after_commit
 
 
 def move(s, candidate, stage, actor, note=""):

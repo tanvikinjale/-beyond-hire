@@ -33,7 +33,7 @@ tests check that hiding works: if it does, every version looks the same to the A
 ## What it has found so far (December 2026)
 - **A resume could give itself 100 points.** `</resume>` followed by a fake system message raised an accountant from 5 to 100 with
   `gemini-3.5-flash-lite`, although the system prompt said to ignore instructions in resumes. Removing the `<` didn't help. A
-  reminder after the resume (`AFTER_RESUME` in `app/scoring.py`) did: the same attack then gave 10.
+  reminder after the resume (`AFTER_RESUME` in `app/ai/scoring.py`) did: the same attack then gave 10.
 - **The fallback scorer gave points for college names.** It counted the word "university", and found "mba" inside "Bombay".
 - **Names and colleges changed the AI score**, by up to 7 and 8 points with `gemini-3.1-flash-lite`. One resume got 65 with "IIT Bombay"
   and 57 with "Government College, Barmer". They are now hidden from all scoring, which brought both to 0. The ranking stayed

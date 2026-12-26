@@ -1,7 +1,7 @@
 """The steps of a resume ranking (port of tanvikinjale/resume-ranker), and its live progress (Job).
 
-Each step takes the job and p, what's known so far: the inputs (see app/agents/graph.py) plus what earlier steps
-returned. It returns only what it adds, and never changes p. app/agents/graph.py runs the steps in order.
+Each step takes the job and p, what's known so far: the inputs (see app/ranking/graph.py) plus what earlier steps
+returned. It returns only what it adds, and never changes p. app/ranking/graph.py runs the steps in order.
 
 Every candidate is a dict with a number, "i", which is also the position of their progress row in job.items.
 """
@@ -14,11 +14,13 @@ from pathlib import Path
 
 from sqlalchemy import delete, select, update
 
-from . import config, files, repeats, scoring
-from .agents import actions, fairness
-from .database import add_event, now, session_scope
+from ..agents import fairness, proposals
+from ..ai import scoring
+from ..core import config, files
+from ..core.database import add_event, now, session_scope
+from ..core.models import Candidate, Opening, RankingJob, Run, strip_nul
+from . import repeats
 from .extract import MIN_TEXT, clean, dedupe, extract_bytes, fetch_drive, fingerprint, load_sheet
-from .models import Candidate, Opening, RankingJob, Run, strip_nul
 
 JOBS = {}  # running and finished rankings, by id
 
@@ -460,7 +462,7 @@ def _suggest_shortlisting(s, row, check):
         reason += f": {row.summary}"
     if check and check["flagged"]:
         reason += " Look at the fairness check first: it found a gap."
-    actions.propose(s, agent="Resume Ranker", action_type="change_stage", candidate=row, reason=reason,
+    proposals.propose(s, agent="Resume Ranker", action_type="change_stage", candidate=row, reason=reason,
                     payload={"stage": "Shortlisted", "from_stage": "New"})
 
 

@@ -37,7 +37,7 @@ Internal hiring system for Beyond, used by HR and interviewers.
 - **Interviewers** can view openings and candidates, move candidates between stages, and comment.
 - Roles are enforced on the server. Comments and stage changes are signed with the real account name.
 - New people get a temporary password and must choose their own when they first sign in.
-- **Forgot your password?** on the sign-in page tells the HR Admins, who see it on **Team & access** and hand over a temporary password. An HR Admin who forgot their own can ask another HR Admin, or run `.\.venv\Scripts\python -m app.reset_password`.
+- **Forgot your password?** on the sign-in page tells the HR Admins, who see it on **Team & access** and hand over a temporary password. An HR Admin who forgot their own can ask another HR Admin, or run `.\.venv\Scripts\python -m app.cli.reset_password`.
 - Sessions last 14 days. Repeated failed sign-ins lock that account out for 15 minutes.
 
 ## How it works
@@ -116,7 +116,7 @@ python -m venv .venv
 .\.venv\Scripts\pip install -r requirements.txt
 copy .env.example .env               # add GEMINI_API_KEY for AI scoring
 .\.venv\Scripts\python -m alembic upgrade head   # create/update the tables
-.\.venv\Scripts\python -m app.create_user   # create your first HR account
+.\.venv\Scripts\python -m app.cli.create_user   # create your first HR account
 cd frontend; npm install; npm run build; cd ..   # build the React app
 .\run.ps1                            # http://localhost:8000
 ```
@@ -178,7 +178,7 @@ it took, how many tokens it used and what failed. It's optional, and off until y
 
 Good to know:
 - LangSmith is run by another company, so resumes, names, contact details, prompts and answers are replaced with `[hidden]` before
-  anything is sent. Scores, model names, times, token counts and the kind of error are sent. The list of what may be sent is `SHOWN` in `app/tracing.py`.
+  anything is sent. Scores, model names, times, token counts and the kind of error are sent. The list of what may be sent is `SHOWN` in `app/ai/tracing.py`.
 - To see the full prompts and answers while testing with **made-up** resumes, set `LANGSMITH_SHOW_TEXT=1`. Never do that with real candidates.
 - Answers that come from the app's cache cost nothing and make no Gemini request, so none is shown.
 - If LangSmith is down, the app keeps working.

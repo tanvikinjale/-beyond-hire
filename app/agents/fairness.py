@@ -7,10 +7,11 @@ they are, or hiding it also hid something that matters. The agent never changes 
 import re
 import time
 
-from .. import config, scoring
-from ..database import add_event, now
-from ..models import FairnessCheck
-from . import actions
+from ..ai import scoring
+from ..core import config
+from ..core.database import add_event, now
+from ..core.models import FairnessCheck
+from . import proposals
 
 AGENT = "Fairness agent"
 
@@ -147,6 +148,6 @@ def record(s, candidate, r):
     scores = f"AI score {r['blind_score']} without name, contact details, gender words and college, {r['score']} with them"
     add_event(s, candidate.id, "agent", None, None, AGENT, f"Fairness check {'found a gap' if r['flagged'] else 'passed'}: {scores}")
     if r["flagged"]:
-        actions.propose(s, agent=AGENT, action_type="review_fairness", candidate=candidate, payload={},
+        proposals.propose(s, agent=AGENT, action_type="review_fairness", candidate=candidate, payload={},
                         reason=f"{scores}. The ranking uses the score without them. Read the resume yourself: personal details "
                                "shouldn't matter, but hiding them may also have hidden something about the job.")

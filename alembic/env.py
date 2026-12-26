@@ -3,8 +3,8 @@ from logging.config import fileConfig
 
 from alembic import context
 
-from app.database import get_engine
-from app.models import Base
+from app.core.database import get_engine
+from app.core.models import Base
 
 fileConfig(context.config.config_file_name, disable_existing_loggers=False)
 

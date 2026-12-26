@@ -79,7 +79,7 @@ class Run(Base):
 
 
 class RankingJob(Base):
-    """A ranking that hasn't finished yet. The row is deleted when it ends. See app/agents/ranking_runs.py."""
+    """A ranking that hasn't finished yet. The row is deleted when it ends. See app/ranking/runs.py."""
     __tablename__ = "ranking_jobs"
 
     id: Mapped[str] = mapped_column(primary_key=True)  # becomes the id of the Run
@@ -117,7 +117,7 @@ class Candidate(Base):
     resume_path: Mapped[Optional[str]]
     resume_link: Mapped[Optional[str]]
     source_file: Mapped[Optional[str]]
-    resume_fingerprint: Mapped[Optional[str]]  # the same for two copies of a resume. See app/repeats.py.
+    resume_fingerprint: Mapped[Optional[str]]  # the same for two copies of a resume. See app/ranking/repeats.py.
     scored_by: Mapped[Optional[str]]
     status: Mapped[Optional[str]]
     stage: Mapped[Optional[str]] = _text("New")

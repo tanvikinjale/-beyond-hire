@@ -15,9 +15,9 @@ from pathlib import Path
 from sqlalchemy import func, insert, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 
-from app import config
-from app.database import check_ready, session_scope
-from app.models import Base, strip_nul
+from app.core import config
+from app.core.database import check_ready, session_scope
+from app.core.models import Base, strip_nul
 
 BATCH = 500
 

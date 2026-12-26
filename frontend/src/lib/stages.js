@@ -1,4 +1,4 @@
-// The hiring pipeline, in order, with the colour used for each stage. Same names as STAGES in app/models.py.
+// The hiring pipeline, in order, with the colour used for each stage. Same names as STAGES in app/core/models.py.
 export const STAGE_COLORS = {
   New: "#64748b",
   Shortlisted: "#436ee5",

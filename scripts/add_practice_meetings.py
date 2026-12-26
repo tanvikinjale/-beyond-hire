@@ -12,8 +12,8 @@ from datetime import datetime, time, timedelta
 from sqlalchemy import delete, select
 
 from app.agents.scheduler import ZONE
-from app.database import check_ready, session_scope
-from app.models import CalendarEvent, User
+from app.core.database import check_ready, session_scope
+from app.core.models import CalendarEvent, User
 
 TITLE = "Practice meeting"
 

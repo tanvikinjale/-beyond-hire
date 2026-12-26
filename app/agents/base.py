@@ -2,8 +2,9 @@
 import json
 import logging
 
-from .. import config, scoring, tracing
-from ..database import cache_get, cache_set
+from ..ai import scoring, tracing
+from ..core import config
+from ..core.database import cache_get, cache_set
 
 log = logging.getLogger(__name__)
 

@@ -77,8 +77,8 @@ def test_excel_file(hr, opening, three):
 def test_past_interviews_cannot_be_cancelled(hr, three):
     from datetime import datetime, timedelta, timezone
 
-    from app.database import session_scope
-    from app.models import Interview
+    from app.core.database import session_scope
+    from app.core.models import Interview
     end = datetime.now(timezone.utc) - timedelta(days=1)
     with session_scope() as s:
         s.add(Interview(candidate_id=three[0], starts_at=end - timedelta(hours=1), ends_at=end))

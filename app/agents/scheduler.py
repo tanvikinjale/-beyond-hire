@@ -9,9 +9,10 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, or_, select
 
-from .. import config
-from ..database import session_scope
-from ..models import AgentAction, CalendarEvent, Candidate, Interview, Opening, User
+from ..core import config
+from ..core.database import session_scope
+from ..core.models import AgentAction, CalendarEvent, Candidate, Interview, Opening, User
+from . import proposals
 
 log = logging.getLogger(__name__)
 
@@ -112,8 +113,6 @@ def next_interview(s, candidate_id):
 
 def suggest(s, candidate_id):
     """Put three times in HR's inbox. Returns the action, or None if there's no such candidate."""
-    from . import actions  # imported here because actions.py needs this file too
-
     c = s.get(Candidate, candidate_id, with_for_update=True)  # the lock stops a double click from suggesting twice
     if not c:
         return None
@@ -137,7 +136,7 @@ def suggest(s, candidate_id):
     reason = f"{'Everyone is' if len(people) > 1 else people[0].name + ' is'} free at these times"
     if unknown:
         reason += f". Left out, because no single active account matches: {', '.join(unknown)}"
-    return actions.propose(s, agent=AGENT, action_type="schedule_interview", candidate=c, reason=reason, payload={
+    return proposals.propose(s, agent=AGENT, action_type="schedule_interview", candidate=c, reason=reason, payload={
         "slots": slots, "start": slots[0], "minutes": MINUTES,
         "interviewers": [{"id": person.id, "name": person.name} for person in people]})
 

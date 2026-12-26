@@ -17,7 +17,8 @@ from typing import List
 
 from pydantic import BaseModel, Field
 
-from . import config, database, tracing
+from ..core import config, database
+from . import tracing
 
 
 # =================== shared ===================

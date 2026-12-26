@@ -3,10 +3,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from .. import auth, config
-from ..auth import current_user
-from ..database import session_scope
-from ..models import User
+from ..core import config, passwords
+from ..services import accounts, sessions, throttle
+from .access import COOKIE, current_user
 
 router = APIRouter()
 
@@ -22,16 +21,16 @@ def login(body: LoginIn, request: Request):
     ip = request.client.host if request.client else "?"
     keys = ["acct|" + body.email.strip().lower(), "ip|" + ip]
     for k in keys:
-        auth.throttle_check(k)
-    u = auth.get_user_by_email(body.email)
-    if not u or not u["active"] or not auth.verify_password(body.password, u["password_hash"]):
+        throttle.check(k)
+    u = accounts.get_user_by_email(body.email)
+    if not u or not u["active"] or not passwords.verify_password(body.password, u["password_hash"]):
         for k in keys:
-            auth.throttle_fail(k)
+            throttle.fail(k)
         raise HTTPException(401, "Incorrect email or password")
-    auth.throttle_clear(keys[0])
-    token = auth.new_session(u["id"])
-    resp = JSONResponse({"user": auth.public_user(u)})
-    resp.set_cookie(auth.COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True,
+    throttle.clear(keys[0])
+    token = sessions.start(u["id"])
+    resp = JSONResponse({"user": accounts.public_user(u)})
+    resp.set_cookie(COOKIE, token, max_age=sessions.SESSION_DAYS * 86400, httponly=True,
                     secure=config.COOKIE_SECURE, samesite="lax", path="/")
     return resp
 
@@ -46,24 +45,24 @@ def forgot_password(body: ForgotIn, request: Request, background: BackgroundTask
     ip = request.client.host if request.client else "?"
     keys = ["reset|" + body.email.strip().lower(), "resetip|" + ip]
     for k in keys:
-        auth.throttle_check(k)
+        throttle.check(k)
     for k in keys:
-        auth.throttle_fail(k)  # counts every request, so nobody can flood the server with them
-    background.add_task(auth.request_reset, body.email)
+        throttle.fail(k)  # counts every request, so nobody can flood the server with them
+    background.add_task(accounts.request_reset, body.email)
     return {"ok": True}
 
 
 @router.post("/api/auth/logout")
 def logout(request: Request):
-    auth.end_session(request.cookies.get(auth.COOKIE))
+    sessions.end(request.cookies.get(COOKIE))
     resp = JSONResponse({"ok": True})
-    resp.delete_cookie(auth.COOKIE, path="/")
+    resp.delete_cookie(COOKIE, path="/")
     return resp
 
 
 @router.get("/api/me")
 def me(u=Depends(current_user)):
-    return auth.public_user(u)
+    return accounts.public_user(u)
 
 
 class PasswordIn(BaseModel):
@@ -73,11 +72,5 @@ class PasswordIn(BaseModel):
 
 @router.post("/api/me/password")
 def change_password(body: PasswordIn, request: Request, u=Depends(current_user)):
-    if not auth.verify_password(body.current, u["password_hash"]):
-        raise HTTPException(400, "Current password is incorrect")
-    auth.check_password_rules(body.new)
-    with session_scope() as s:
-        user = s.get(User, u["id"])
-        user.password_hash, user.must_change = auth.hash_password(body.new), 0
-        auth.end_user_sessions(s, u["id"], except_token=request.cookies.get(auth.COOKIE))
+    accounts.change_own_password(u, body.current, body.new, request.cookies.get(COOKIE))
     return {"ok": True}

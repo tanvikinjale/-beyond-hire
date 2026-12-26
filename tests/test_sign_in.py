@@ -39,8 +39,8 @@ def test_too_many_wrong_passwords_lock_the_account(browser, person):
 def test_expired_session(signed_in):
     from sqlalchemy import update
 
-    from app.database import session_scope
-    from app.models import UserSession
+    from app.core.database import session_scope
+    from app.core.models import UserSession
     client = signed_in("HR")
     with session_scope() as s:
         s.execute(update(UserSession).values(expires_at="2020-01-01T00:00:00+00:00"))

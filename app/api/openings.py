@@ -5,13 +5,14 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import delete
 
-from .. import files, scoring
 from ..agents import memory
-from ..auth import require_hr
-from ..database import now, session_scope
-from ..extract import clean, extract_bytes
-from ..models import AgentMemory, Opening
+from ..ai import scoring
+from ..core import files
+from ..core.database import now, session_scope
+from ..core.models import AgentMemory, Opening
+from ..ranking.extract import clean, extract_bytes
 from ..services import openings
+from .access import require_hr
 
 router = APIRouter()
 

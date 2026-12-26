@@ -11,7 +11,7 @@ def test_services_do_not_know_about_the_web():
 
 
 def test_a_refused_move_changes_nothing(candidate):
-    from app.database import session_scope
+    from app.core.database import session_scope
     from app.services import candidates, errors
     cid, someone = candidate(final_score=85.0), {"id": 1, "name": "Test HR", "role": "HR"}
     for stage, note in (("Promoted", ""), ("Rejected", "She is married")):

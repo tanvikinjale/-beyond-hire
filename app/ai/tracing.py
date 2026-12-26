@@ -13,7 +13,7 @@ from contextlib import contextmanager
 
 import langsmith
 
-from . import config
+from ..core import config
 
 log = logging.getLogger(__name__)
 
