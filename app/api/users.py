@@ -5,11 +5,10 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from .. import auth
-from ..auth import require_admin
 from ..database import session_scope
 from ..models import User
 from ..services import accounts
+from .access import require_admin
 
 router = APIRouter()
 
@@ -32,15 +31,15 @@ class UserPatch(BaseModel):
 def list_users(u=Depends(require_admin)):
     with session_scope() as s:
         users = s.scalars(select(User).order_by(User.active.desc(), User.role, User.name.collate("C"), User.id))
-        return [auth.public_user(r.to_dict()) for r in users]
+        return [accounts.public_user(r.to_dict()) for r in users]
 
 
 @router.post("/api/users")
 def add_user(body: UserIn, u=Depends(require_admin)):
-    return auth.public_user(auth.create_user(body.name, body.email, body.role, body.password, must_change=True))
+    return accounts.public_user(accounts.create_user(body.name, body.email, body.role, body.password, must_change=True))
 
 
 @router.patch("/api/users/{uid}")
 def update_user(uid: int, body: UserPatch, u=Depends(require_admin)):
     with session_scope() as s:
-        return auth.public_user(accounts.change(s, uid, u, **body.model_dump()).to_dict())
+        return accounts.public_user(accounts.change(s, uid, u, **body.model_dump()).to_dict())

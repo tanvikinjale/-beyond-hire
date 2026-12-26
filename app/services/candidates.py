@@ -3,10 +3,11 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 
-from .. import auth, pipeline
+from .. import pipeline
 from ..agents import debrief, interview_kit, memory, outreach, scheduler
 from ..database import add_event, candidate_out, now
 from ..models import STAGES, CalendarEvent, Candidate, CandidateEvent, Comment, Email, Interview, Opening, User
+from .accounts import is_hr
 from .errors import NotAllowed, NotFound, Refused
 
 BEST_FIRST = (Candidate.final_score.desc().nulls_last(), Candidate.id)
@@ -40,7 +41,7 @@ def change_stage(s, c, stage, user, note="", remember=False):
     if stage == c.stage:
         return
     note = note.strip()[:2000]
-    view = memory.ai_view(s, c) if remember and note and auth.is_hr(user) else None
+    view = memory.ai_view(s, c) if remember and note and is_hr(user) else None
     teach = view and stage in view["against"]
     if teach:
         try:
@@ -73,7 +74,7 @@ def delete_comment(s, mid, user):
     m = s.get(Comment, mid)
     if not m:
         raise NotFound("Comment not found")
-    if not auth.is_hr(user) and m.user_id != user["id"]:
+    if not is_hr(user) and m.user_id != user["id"]:
         raise NotAllowed("You can only delete your own comments")
     s.delete(m)
 

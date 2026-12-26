@@ -8,10 +8,10 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import config, files, ranker
 from ..agents import ranking_runs
-from ..auth import require_hr
 from ..database import session_scope
 from ..models import STAGES, Run
 from ..services import openings
+from .access import require_hr
 from .common import safe_name
 
 router = APIRouter()

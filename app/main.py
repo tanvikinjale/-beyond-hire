@@ -8,11 +8,12 @@ from sqlalchemy.exc import DataError
 from starlette.concurrency import run_in_threadpool
 from starlette.routing import Route
 
-from . import auth, config, files, mcp_server
+from . import config, files, mcp_server
 from .agents import ranking_runs
-from .api import auth as auth_api, candidates, inbox, openings, ranking, users
+from .api import auth, candidates, inbox, openings, ranking, users
+from .api.access import user_from_request
 from .database import check_ready
-from .services import errors
+from .services import accounts, errors
 
 
 @asynccontextmanager
@@ -27,7 +28,7 @@ async def lifespan(app):
 app = FastAPI(title="Beyond Hire", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 check_ready()
 files.check_ready()
-auth.bootstrap_admin()
+accounts.bootstrap_admin()
 
 
 # These work without signing in
@@ -42,7 +43,7 @@ async def auth_gate(request: Request, call_next):
     path = request.url.path
     is_api = path.startswith("/api/")
     if is_api:
-        request.state.user = await run_in_threadpool(auth.user_from_request, request)
+        request.state.user = await run_in_threadpool(user_from_request, request)
         if not request.state.user and path not in PUBLIC_PATHS:
             return JSONResponse({"detail": "Please sign in"}, status_code=401)
         if request.state.user and request.state.user["must_change"] and path not in TEMP_PASSWORD_PATHS:
@@ -65,7 +66,7 @@ async def bad_value(request: Request, exc: DataError):
 @app.exception_handler(errors.Refused)
 async def refused(request: Request, exc: errors.Refused):
     """The rules in app/services/ said no."""
-    status = {errors.NotFound: 404, errors.NotAllowed: 403}.get(type(exc), 400)
+    status = {errors.NotFound: 404, errors.NotAllowed: 403, errors.TooMany: 429}.get(type(exc), 400)
     return JSONResponse({"detail": str(exc)}, status_code=status)
 
 
@@ -75,7 +76,7 @@ def healthz():
 
 
 # ---------------- the API ----------------
-for part in (auth_api, users, openings, candidates, ranking, inbox):
+for part in (auth, users, openings, candidates, ranking, inbox):
     app.include_router(part.router)
 
 

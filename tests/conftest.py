@@ -55,9 +55,10 @@ def app():
     logging.getLogger("alembic").setLevel(logging.WARNING)
     from fastapi.testclient import TestClient
 
-    from app import auth, config, main
+    from app import config, main
+    from app.core import passwords
     assert not config.gemini_enabled() and config.DATABASE_URL.endswith("_test")
-    auth.PBKDF2_ITER = 1000  # real passwords are slow to check on purpose, which would only slow the tests down
+    passwords.PBKDF2_ITER = 1000  # real passwords are slow to check on purpose, which would only slow the tests down
     with TestClient(main.app):  # "with" runs what happens when the server starts and stops
         yield main.app
     from app.database import get_engine
@@ -83,13 +84,14 @@ def clean(app):
     """Every test starts without data, so they can run in any order."""
     from sqlalchemy import text
 
-    from app import auth, ranker
+    from app import ranker
     from app.agents import graph
     from app.database import session_scope
     from app.models import Base
+    from app.services import throttle
     with session_scope() as s:
         s.execute(text(f"TRUNCATE {', '.join(Base.metadata.tables)} RESTART IDENTITY CASCADE"))
-    auth._fails.clear()
+    throttle._fails.clear()
     ranker.JOBS.clear()
     graph.STOPPING.clear()
     yield
@@ -106,11 +108,11 @@ def browser(app):
 @pytest.fixture
 def person(app):
     """person("HR") adds someone with that role and returns their account."""
-    from app import auth
+    from app.services import accounts
 
     def add(role, email=None, must_change=False):
         name = role.replace(" ", "").lower()
-        return auth.create_user(f"Test {role}", email or f"{name}@example.test", role, PASSWORD, must_change=must_change)
+        return accounts.create_user(f"Test {role}", email or f"{name}@example.test", role, PASSWORD, must_change=must_change)
     return add
 
 

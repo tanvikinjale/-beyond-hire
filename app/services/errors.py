@@ -11,3 +11,7 @@ class NotFound(Refused):
 
 class NotAllowed(Refused):
     """Someone else may do this, but not this person."""
+
+
+class TooMany(Refused):
+    """They tried too often."""

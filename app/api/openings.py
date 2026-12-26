@@ -7,11 +7,11 @@ from sqlalchemy import delete
 
 from .. import files, scoring
 from ..agents import memory
-from ..auth import require_hr
 from ..database import now, session_scope
 from ..extract import clean, extract_bytes
 from ..models import AgentMemory, Opening
 from ..services import openings
+from .access import require_hr
 
 router = APIRouter()
 

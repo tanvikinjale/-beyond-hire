@@ -11,10 +11,10 @@ from sqlalchemy import delete, select
 
 from .. import config, files
 from ..agents import debrief, interview_kit, outreach, scheduler
-from ..auth import current_user, require_hr
 from ..database import candidate_out, session_scope
 from ..models import Candidate
 from ..services import candidates, export, openings
+from .access import current_user, require_hr
 from .common import safe_name
 
 router = APIRouter()
