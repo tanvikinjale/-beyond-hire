@@ -21,7 +21,7 @@ from types import SimpleNamespace
 
 import langsmith
 
-from app import config, database, ranker, scoring
+from app import config, database, extract, ranker, scoring
 from app.agents import fairness
 
 HERE = Path(__file__).parent
@@ -229,7 +229,7 @@ def main():
     with open(HERE / "labels.csv", encoding="utf-8", newline="") as f:
         labels = {row["file"]: row["label"] for row in csv.DictReader(f)}
     # read and cleaned the way the app does it, so the same resume isn't paid for twice
-    texts = {Path(n).stem: ranker.extract_file(HERE / "synthetic_resumes" / n) for n in labels}
+    texts = {Path(n).stem: extract.extract_file(HERE / "synthetic_resumes" / n) for n in labels}
 
     print("Ranking", len(labels), "resumes...", flush=True)
     rank = ranking(scorer, labels)

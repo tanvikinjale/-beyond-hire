@@ -12,13 +12,13 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import delete, update
+from sqlalchemy import delete, select, update
 
-from . import config, files, pipeline, scoring
+from . import config, files, pipeline, repeats, scoring
 from .agents import fairness
 from .database import add_event, now, session_scope
-from .extract import dedupe, extract_bytes, extract_file, clean, fetch_drive, load_sheet
-from .models import Candidate, RankingJob, Run, strip_nul
+from .extract import MIN_TEXT, clean, dedupe, extract_bytes, fetch_drive, fingerprint, load_sheet
+from .models import Candidate, Opening, RankingJob, Run, strip_nul
 
 JOBS = {}  # running and finished rankings, by id
 
@@ -255,12 +255,17 @@ def extract(job, p):
     cands = _copy(p["cands"])
     total = len(cands)
     job.stage_start("extract", 8, f"{total} resumes")
+    seen = {}  # fingerprint -> the first candidate with that resume
+    copies = []
     for i, c in enumerate(cands):
         it = job.items[c["i"]]
         it["status"] = "reading"
+        from_file = c.get("placeholder_name")  # known only from the uploaded file, not from a sheet
         try:
+            data = None
             if c.get("resume_path"):
-                c["text"] = extract_file(Path(c["resume_path"]))
+                fname = Path(c["resume_path"]).name
+                data = files.read(c["resume_path"])
             elif c.get("resume_link", "").startswith("http"):
                 it["note"] = "downloading from Drive"
                 data, fname = fetch_drive(c["resume_link"])
@@ -268,14 +273,25 @@ def extract(job, p):
                 path = Path(p["run_dir"]) / f"drive_{i}_{safe}"
                 files.save(path, data)
                 c["resume_path"] = str(path)
-                c["text"] = clean(extract_bytes(data, fname))
             else:
                 c["status"] = "No resume provided"
-            if c.get("text") is not None and len(c["text"]) < 200:
+            if data is not None:
+                c["fingerprint"] = fingerprint(data)  # in case the text can't be read
+                c["text"] = clean(extract_bytes(data, fname))
+                c["fingerprint"] = fingerprint(data, c["text"])
+            if c.get("text") is not None and len(c["text"]) < MIN_TEXT:
                 c["status"] = "Resume unreadable (scanned or empty)"
                 c.pop("text")
         except Exception as e:
             c["status"] = f"Resume read failed: {e}"[:200]
+        # Rows of a sheet are always kept: they come first, and they are people HR listed
+        first = seen.setdefault(c["fingerprint"], c) if c.get("fingerprint") else c
+        if first is not c and from_file:
+            copies.append(c["i"])
+            it.update(status="duplicate", note=f"same resume as {first['name']}")
+            job.log(f"{c['source_file']}: skipped, it's the same resume as {first['name']}'s", "warn")
+            job.progress = 8 + int(17 * (i + 1) / total)
+            continue
         if c.get("text"):
             if c.get("placeholder_name") and (found := scoring.guess_name(c["text"])):
                 c["name"] = it["name"] = found
@@ -288,8 +304,10 @@ def extract(job, p):
             it.update(status="error", note=c.get("status", "unreadable"))
             job.log(f"{c['name']}: {it['note']}", "warn")
         job.progress = 8 + int(17 * (i + 1) / total)
+    cands = [c for c in cands if c["i"] not in copies]
     ready = [c for c in cands if c.get("text")]
-    job.stage_end("extract", f"{len(ready)} of {total} readable")
+    skipped = f", {len(copies)} duplicate{'' if len(copies) == 1 else 's'} skipped" if copies else ""
+    job.stage_end("extract", f"{len(ready)} of {len(cands)} readable{skipped}")
     if not ready:
         raise ValueError("None of the resumes could be read.")
     return {"cands": cands}
@@ -439,6 +457,8 @@ def save(job, p):
     w = p["weights"]
     checks = fairness.finish(job, p)
     job.stage_start("save", 97)
+    repeats.add_missing_fingerprints(job.opening_id)
+    updated = kept = 0
     stats = {"total": len(p["cands"]), "fetched": p["fetched"], "scored": len(p["short"]), "top_k": min(p["top_k"], len(p["short"])),
              "model": ", ".join(_models_used(p)) if config.gemini_enabled() else "local", "embedding": p["embedding"],
              "weights": [round(w[0], 2), round(w[1], 2), round(w[2], 2)], "speed": job.speed, "ai_calls": job.ai_calls,
@@ -448,7 +468,11 @@ def save(job, p):
         unfinished = s.execute(delete(RankingJob).where(RankingJob.id == job.id))
         if not unfinished.rowcount:  # the row is deleted together with its opening
             raise ValueError("This opening was deleted, so there's nowhere to save the results.")
-        s.add(Run(id=job.id, opening_id=job.opening_id, created_at=now(), stats=stats))
+        # Two rankings of one opening save one after the other, so they can't both add the same person
+        s.execute(select(Opening.id).where(Opening.id == job.opening_id).with_for_update())
+        run = Run(id=job.id, opening_id=job.opening_id, created_at=now())
+        s.add(run)
+        known = repeats.Known(s, job.opening_id)
         for c in p["cands"]:
             r = c.get("review") or {}
             row = Candidate(
@@ -460,17 +484,28 @@ def save(job, p):
                 missing_skills=r.get("missing_skills", []), strengths=r.get("strengths", ""),
                 concerns=r.get("concerns", ""), summary=r.get("one_line_summary", ""),
                 resume_path=c.get("resume_path"), resume_link=c.get("resume_link"), source_file=c.get("source_file"),
+                resume_fingerprint=c.get("fingerprint"),
                 scored_by=c.get("scored_by"), status=c.get("status", ""), stage="New",
                 created_at=now())
-            s.add(row)
-            s.flush()  # sends the INSERT now, so the new id is available
-            note = (f"Ranked #{c['rank']} with score {c['final_score']}" if c.get("rank") else c.get("status", ""))
-            add_event(s, row.id, "created", None, "New", "Resume Ranker", note)
-            if c["i"] in p["picks"]:
+            if old := known.take(row.email, row.resume_fingerprint):
+                if repeats.update_candidate(s, old, row):
+                    updated += 1
+                else:
+                    kept += 1
+                row = old
+            else:
+                s.add(row)
+                s.flush()  # sends the INSERT now, so the new id is available
+                note = (f"Ranked #{c['rank']} with score {c['final_score']}" if c.get("rank") else c.get("status", ""))
+                add_event(s, row.id, "created", None, "New", "Resume Ranker", note)
+            if c["i"] in p["picks"] and row.stage == "New":
                 pipeline.move(s, row, "Shortlisted", "Resume Ranker", "Auto-shortlisted: top pick with score ≥ 50")
             if c["i"] in checks:
                 fairness.record(s, row, checks[c["i"]])
             job.items[c["i"]]["cid"] = row.id
-    job.stage_end("save", f"{len(p['cands'])} candidates saved")
+        stats.update(updated=updated, kept=kept)
+        run.stats = stats
+    again = f", {updated + kept} of them already in this opening" if updated + kept else ""
+    job.stage_end("save", f"{len(p['cands'])} candidates saved{again}")
     job.finish(stats)
     return {}

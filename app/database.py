@@ -9,7 +9,7 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from . import config
-from .models import CacheEntry, CandidateEvent, User, strip_nul
+from .models import CacheEntry, Candidate, CandidateEvent, strip_nul
 
 
 @lru_cache(maxsize=1)
@@ -39,7 +39,7 @@ def check_ready():
     """Stop at startup with a clear message if the database is off or its tables are missing."""
     try:
         with session_scope() as s:
-            s.scalar(select(User.reset_requested_at).limit(1))  # the newest column
+            s.scalar(select(Candidate.resume_fingerprint).limit(1))  # the newest column
     except OperationalError as e:
         raise SystemExit(f"Can't connect to Postgres. Is it running? (docker compose up -d db)\n{e.orig}")
     except ProgrammingError as e:
@@ -76,4 +76,5 @@ def candidate_out(c):
     d["missing_skills"] = d["missing_skills"] or []
     d["fairness"] = c.fairness.to_dict() if c.fairness else None
     d["has_resume"] = bool(d.pop("resume_path"))
+    del d["resume_fingerprint"]
     return d

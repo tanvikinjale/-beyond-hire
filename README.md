@@ -9,7 +9,8 @@ Internal hiring system for Beyond, used by HR and interviewers.
    - **Job Description**: the JD and role details, which HR can edit.
    - **Candidates**: the full candidate table. Change stages inline, open a candidate for scores, the resume and interview notes, and export to Excel.
 3. **Resume Ranker** (`/openings/{id}/ranker`): a port of [resume-ranker](https://github.com/tanvikinjale/resume-ranker) that is tied to the opening.
-   - Upload a Google-Form `.xlsx` or `.csv` sheet, and/or resumes as `.pdf`, `.docx` or `.txt`. Columns are detected fuzzily, and duplicates are removed by email, then phone, then name.
+   - Upload a Google-Form `.xlsx` or `.csv` sheet, and/or resumes as `.pdf`, `.docx` or `.txt`. Columns are detected fuzzily, and duplicate rows are removed by email, then phone, then name. A resume file with the same text as another one is skipped, even if it has a different name.
+   - Ranking someone who is already in the opening updates their scores and keeps their stage, comments and history. They're recognised by the email address in the sheet or by a resume with the same text, never by name alone. An edited resume uploaded without a sheet counts as a new candidate. Each candidate only appears in the results of their latest ranking.
    - Resume files are matched to sheet rows by name or email in the filename. Unmatched files become new candidates.
    - **Stage A** computes semantic similarity, using Gemini `gemini-embedding-001` cosine similarity normalized min-max within the run. The top `shortlist` candidates go on to Stage B.
    - **Stage B** is a Gemini structured review. It gives an overall fit plus skills, projects and education scores, matched and missing skills, strengths and concerns. It uses the same bias and prompt-injection guard as resume-ranker. If a model's quota runs out, it falls back to the next model.

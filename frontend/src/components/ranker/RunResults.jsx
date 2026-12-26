@@ -11,11 +11,12 @@ import { Button, Card, EmptyState, Pill, StatTiles, Tag, td, tr } from "../ui.js
 export default function RunResults({ openingId, runId, stats = {} }) {
   const { data: candidates, error } = useRunCandidates(openingId, runId);
   if (!candidates) return <EmptyState title={error ? "Couldn't load the results" : "Loading results…"}>{error?.message}</EmptyState>;
-  if (!candidates.length) return <EmptyState title="No results for this run">Its candidates may have been deleted.</EmptyState>;
+  if (!candidates.length) return <EmptyState title="No results for this run">Its candidates were ranked again later or deleted.</EmptyState>;
 
   const ranked = candidates.filter((c) => c.final_score != null);
   const unranked = candidates.filter((c) => c.final_score == null);
   const topK = stats.top_k ?? 10;
+  const missing = (stats.total ?? candidates.length) - candidates.length;
   const top = ranked.slice(0, topK);
   const more = ranked.slice(topK);
   const tiles = [
@@ -33,6 +34,11 @@ export default function RunResults({ openingId, runId, stats = {} }) {
         </div>
       </div>
       <StatTiles tiles={tiles} />
+      {missing > 0 && (
+        <p className="mb-3 text-xs text-ink-3">
+          {plural(missing, "candidate")} from this run not shown: they appear with another ranking, or were deleted.
+        </p>
+      )}
       <div className="grid gap-3">
         {top.map((c) => <ResultCard key={c.id} candidate={c} />)}
         {more.length > 0 && (
