@@ -133,6 +133,18 @@ Data is stored in Postgres, in a Docker volume. Uploaded resumes go to `data/res
 
 **Moving from the old SQLite version?** After `alembic upgrade head`, and before creating any users, run `.\.venv\Scripts\python -m scripts.sqlite_to_postgres` once. It copies `data/beyond_hire.db` into Postgres and leaves the old file unchanged.
 
+## Run the tests
+
+The tests check sign-in, who may do what, stage changes, the inbox and whole rankings. Run them before every commit; they take about half a minute.
+
+```powershell
+docker compose up -d db
+.\.venv\Scripts\pip install -r requirements-dev.txt     # only the first time
+.\.venv\Scripts\python -m pytest
+```
+
+They use their own database, `beyond_hire_test`, which is deleted and rebuilt on every run, and never your real data. Gemini is off, so they're free and don't measure how good the AI is. For that, see [How good is the scoring?](#how-good-is-the-scoring)
+
 ## Ask an AI assistant about your candidates (MCP)
 Beyond Hire has an MCP server: a standard way for an AI assistant, such as Claude, to look things up in another app. It can
 **read** openings, candidates and interview kits (`list_openings`, `search_candidates`, `get_candidate`, `get_interview_kit`).

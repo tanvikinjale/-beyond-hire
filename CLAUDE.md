@@ -42,6 +42,11 @@ copy .env.example .env                        # add GEMINI_API_KEY and DATABASE_
 cd frontend; npm install; npm run dev         # frontend on http://localhost:5173
 ```
 
+## Tests
+- Run `.\.venv\Scripts\python -m pytest` before every commit (needs `docker compose up -d db`). Setup is in `tests/conftest.py`: its own database `beyond_hire_test`, no Gemini.
+- Test through the API where possible, so the tests keep working when files are moved. Add a test with every new feature or bug fix.
+- Every new API route must be added to `ROUTES` in `tests/test_permissions.py` with who may use it.
+
 ## Rules that must never be broken
 1. **The app must work without a Gemini key.** Every AI feature needs a simple local fallback, like the existing `local_review()` and TF-IDF scorer. If a fallback isn't possible, hide the feature and show a clear message.
 2. **Agents propose, humans decide.** No agent may send an email, book a meeting, reject a candidate or change a stage on its own. It creates a pending item in the approval inbox, and an HR user approves it.
