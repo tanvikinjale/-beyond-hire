@@ -11,7 +11,7 @@ services:
     # update the database tables first; if that fails, the new version doesn't start
     startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
     healthCheckPath: /healthz
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass   # wait for the tests on GitHub (.github/workflows/tests.yml)
     envVars:
       - key: PYTHON_VERSION
         value: "3.13.5"
