@@ -9,9 +9,9 @@ from typing import List, Literal
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from .. import scoring
-from ..database import add_event, now, session_scope
-from ..models import Candidate, Comment, Debrief, Opening
+from ..ai import scoring
+from ..core.database import add_event, now, session_scope
+from ..core.models import Candidate, Comment, Debrief, Opening
 from . import base
 from .fairness import blind_copy
 

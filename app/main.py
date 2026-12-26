@@ -8,21 +8,22 @@ from sqlalchemy.exc import DataError
 from starlette.concurrency import run_in_threadpool
 from starlette.routing import Route
 
-from . import config, files, mcp_server
-from .agents import ranking_runs
+from . import mcp_server
 from .api import auth, candidates, inbox, openings, ranking, users
 from .api.access import user_from_request
-from .database import check_ready
+from .core import config, files
+from .core.database import check_ready
+from .ranking import runs
 from .services import accounts, errors
 
 
 @asynccontextmanager
 async def lifespan(app):
     """Runs once when the server starts (before yield) and once when it stops (after yield)."""
-    ranking_runs.continue_unfinished()
+    runs.continue_unfinished()
     async with mcp_server.endpoint.running():
         yield
-    ranking_runs.stop()
+    runs.stop()
 
 
 app = FastAPI(title="Beyond Hire", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

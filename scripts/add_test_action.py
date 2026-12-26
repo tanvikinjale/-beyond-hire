@@ -10,8 +10,8 @@ import argparse
 from sqlalchemy import select
 
 from app.agents import proposals
-from app.database import check_ready, session_scope
-from app.models import Candidate
+from app.core.database import check_ready, session_scope
+from app.core.models import Candidate
 
 NEXT = {"New": "Shortlisted", "Shortlisted": "Interview", "Interview": "Offer", "Offer": "Hired"}
 

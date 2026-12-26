@@ -21,8 +21,10 @@ from types import SimpleNamespace
 
 import langsmith
 
-from app import config, database, extract, ranker, scoring
 from app.agents import fairness
+from app.ai import scoring
+from app.core import config, database
+from app.ranking import extract, ranker
 
 HERE = Path(__file__).parent
 JD = (HERE / "job.txt").read_text(encoding="utf-8")

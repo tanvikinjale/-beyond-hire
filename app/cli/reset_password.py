@@ -1,8 +1,8 @@
-"""Set a new password from the command line, for an HR Admin who forgot theirs:  python -m app.reset_password"""
+"""Set a new password from the command line, for an HR Admin who forgot theirs:  python -m app.cli.reset_password"""
 import getpass
 
-from .services import accounts
-from .services.errors import Refused
+from ..services import accounts
+from ..services.errors import Refused
 
 
 def main():

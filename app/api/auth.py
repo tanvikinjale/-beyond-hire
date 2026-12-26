@@ -3,8 +3,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from .. import config
-from ..core import passwords
+from ..core import config, passwords
 from ..services import accounts, sessions, throttle
 from .access import COOKIE, current_user
 

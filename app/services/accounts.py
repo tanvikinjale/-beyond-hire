@@ -4,8 +4,8 @@ import os
 from sqlalchemy import func, select
 
 from ..core import passwords
-from ..database import now, session_scope
-from ..models import User
+from ..core.database import now, session_scope
+from ..core.models import User
 from . import sessions, throttle
 from .errors import NotFound, Refused
 
@@ -59,7 +59,7 @@ def bootstrap_admin():
         create_user(os.getenv("ADMIN_NAME", "HR Admin"), email, ADMIN, pw, must_change=False)
         print(f"[auth] Created first HR admin: {email}")
     else:
-        print("[auth] No users exist. Set ADMIN_EMAIL and ADMIN_PASSWORD, or run: python -m app.create_user")
+        print("[auth] No users exist. Set ADMIN_EMAIL and ADMIN_PASSWORD, or run: python -m app.cli.create_user")
 
 
 def change(s, uid, by, *, name=None, role=None, active=None, password=None):

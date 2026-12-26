@@ -8,9 +8,9 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from .. import pipeline
-from ..database import add_event, now, run_after_commit
-from ..models import AgentAction, CalendarEvent, Candidate, Email, FairnessCheck, Interview, User
+from ..core.database import add_event, now, run_after_commit
+from ..core.models import AgentAction, CalendarEvent, Candidate, Email, FairnessCheck, Interview, User
+from ..services import pipeline
 from . import outreach, scheduler
 from .proposals import CONFIRMATION, ActionError, check
 

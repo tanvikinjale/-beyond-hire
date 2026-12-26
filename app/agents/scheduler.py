@@ -9,9 +9,9 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, or_, select
 
-from .. import config
-from ..database import session_scope
-from ..models import AgentAction, CalendarEvent, Candidate, Interview, Opening, User
+from ..core import config
+from ..core.database import session_scope
+from ..core.models import AgentAction, CalendarEvent, Candidate, Interview, Opening, User
 from . import proposals
 
 log = logging.getLogger(__name__)

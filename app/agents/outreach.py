@@ -11,8 +11,8 @@ import time
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from ..database import session_scope
-from ..models import AgentAction, CalendarEvent, Candidate, Email, Interview, Opening, User
+from ..core.database import session_scope
+from ..core.models import AgentAction, CalendarEvent, Candidate, Email, Interview, Opening, User
 from . import base, proposals, scheduler
 from .proposals import CONFIRMATION, INVITE, REJECTION
 

@@ -6,8 +6,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from ..agents import actions
-from ..database import session_scope
-from ..models import AgentAction, Candidate, Opening
+from ..core.database import session_scope
+from ..core.models import AgentAction, Candidate, Opening
 from .access import require_hr
 
 router = APIRouter()

@@ -8,8 +8,8 @@ import re
 
 from sqlalchemy import select
 
-from ..database import add_event, now
-from ..models import STAGES, AgentMemory, Comment
+from ..core.database import add_event, now
+from ..core.models import STAGES, AgentMemory, Comment
 from . import debrief
 from .fairness import blind_copy
 

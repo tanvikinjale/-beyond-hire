@@ -1,5 +1,6 @@
 """Keeps the backend tidy: which file may use which."""
 import ast
+import re
 
 from conftest import ROOT
 
@@ -36,3 +37,16 @@ def test_no_circular_imports():
 def test_every_suggestion_can_be_carried_out(app):
     from app.agents import actions, proposals
     assert set(actions.ACTIONS) == set(proposals.PAYLOADS)
+
+
+def test_layers():
+    """core/ is the base, ai/ only builds on core/, and web code stays in api/, main.py and the MCP server."""
+    for module, used in imports().items():
+        folder = module.split(".")[1] if "." in module else ""
+        allowed = {"core": ("app.core.",), "ai": ("app.core.", "app.ai.")}.get(folder)
+        if allowed:
+            assert all(other.startswith(allowed) for other in used), module
+        if folder not in ("api", "main", "mcp_server", ""):
+            assert not any(other.startswith("app.api") for other in used), module
+            file = ROOT / f"{module.replace('.', '/')}.py"
+            assert not file.exists() or not re.search(r"^\s*(?:from|import) (?:fastapi|starlette)", file.read_text(encoding="utf-8"), re.M), module

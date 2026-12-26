@@ -10,7 +10,7 @@ from pathlib import Path
 
 from pypdf import PdfReader
 
-from . import files
+from ..core import files
 
 
 # ---------------- text extraction ----------------

@@ -6,10 +6,10 @@ from typing import List
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool
 
-from .. import config, files, ranker
-from ..agents import ranking_runs
-from ..database import session_scope
-from ..models import STAGES, Run
+from ..core import config, files
+from ..core.database import session_scope
+from ..core.models import STAGES, Run
+from ..ranking import ranker, runs
 from ..services import openings
 from .access import require_hr
 from .common import safe_name
@@ -71,7 +71,7 @@ async def rank(oid: int,
     resumes = [await _save(f, run_dir, config.RESUME_EXTS, taken) for f in resume_files]
     top_k = max(1, min(int(top_k), 50))
     shortlist = max(1, min(int(shortlist), 200))
-    job = ranking_runs.start(oid, jd, o.skills, sheets, resumes, run_dir, top_k, shortlist, (w_llm, w_embed, w_academic), speed)
+    job = runs.start(oid, jd, o.skills, sheets, resumes, run_dir, top_k, shortlist, (w_llm, w_embed, w_academic), speed)
     return {"job_id": job.id}
 
 

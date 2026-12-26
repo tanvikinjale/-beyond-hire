@@ -1,4 +1,6 @@
 """Whole rankings through the API, with made-up resumes and the scorer that works without Gemini."""
+import threading
+
 import pytest
 
 
@@ -114,8 +116,7 @@ def test_continues_after_the_server_stopped(monkeypatch, hr, opening, candidates
     """The server stops when the reviews are done. The next start must finish the ranking without reviewing again."""
     from conftest import wait_for_agents, wait_until
 
-    from app import ranker
-    from app.agents import graph, ranking_runs
+    from app.ranking import graph, ranker, runs
     reviewed, real_review = [], ranker.review
 
     def review(job, p, c):
@@ -131,10 +132,11 @@ def test_continues_after_the_server_stopped(monkeypatch, hr, opening, candidates
         stop.__name__ = "score"
         files = [("resume_files", (f"{n}.txt", resume(n).encode())) for n in ("strong_01", "no_04")]
         job_id = hr.post(f"/api/openings/{opening['id']}/rank", files=files).json()["job_id"]
-        wait_until(graph.STOPPING.is_set, "the stop")
+        # A real server is gone before the next one starts, so wait until nothing of it runs any more
+        wait_until(lambda: graph.STOPPING.is_set() and not any("(_run)" in t.name for t in threading.enumerate()), "the stop")
     assert candidates() == [] and len(reviewed) == 2
     ranker.JOBS.clear()  # a new server knows nothing
-    ranking_runs.continue_unfinished()
+    runs.continue_unfinished()
     wait_until(lambda: hr.get(f"/api/jobs/{job_id}").json()["status"] == "done", "the ranking")
     wait_for_agents()
     assert len(candidates()) == 2 and len(reviewed) == 2

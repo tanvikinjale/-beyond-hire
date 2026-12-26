@@ -1,8 +1,8 @@
-"""Create a user from the command line:  python -m app.create_user"""
+"""Create a user from the command line:  python -m app.cli.create_user"""
 import getpass
 
-from .services import accounts
-from .services.errors import Refused
+from ..services import accounts
+from ..services.errors import Refused
 
 
 def main():

@@ -1,6 +1,6 @@
-"""The ranking workflow, built with LangGraph: which step runs when. The steps themselves are in app/ranker.py.
+"""The ranking workflow, built with LangGraph: which step runs when. The steps themselves are in app/ranking/ranker.py.
 
-Starting, saving and continuing runs is in ranking_runs.py.
+Starting, saving and continuing runs is in runs.py.
 
 read_sheets -> extract -> semantic -> prepare_review -> review (one per candidate, in parallel) -> score
 -> prepare_fairness -> check_fairness (one per top pick, in parallel) -> save
@@ -13,8 +13,8 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import Send
 
-from .. import ranker
-from . import fairness
+from ..agents import fairness
+from . import ranker
 
 # Normal runs take 9 rounds (all the parallel reviews together count as one). The limit stops a run that loops by mistake.
 MAX_ROUNDS = 15

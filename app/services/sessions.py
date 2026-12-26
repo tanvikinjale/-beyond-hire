@@ -5,8 +5,8 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete, select
 
-from ..database import now, session_scope
-from ..models import User, UserSession
+from ..core.database import now, session_scope
+from ..core.models import User, UserSession
 
 SESSION_DAYS = 14
 

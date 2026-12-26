@@ -5,8 +5,8 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from ..database import session_scope
-from ..models import User
+from ..core.database import session_scope
+from ..core.models import User
 from ..services import accounts
 from .access import require_admin
 

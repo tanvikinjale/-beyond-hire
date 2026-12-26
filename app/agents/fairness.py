@@ -7,9 +7,10 @@ they are, or hiding it also hid something that matters. The agent never changes 
 import re
 import time
 
-from .. import config, scoring
-from ..database import add_event, now
-from ..models import FairnessCheck
+from ..ai import scoring
+from ..core import config
+from ..core.database import add_event, now
+from ..core.models import FairnessCheck
 from . import proposals
 
 AGENT = "Fairness agent"

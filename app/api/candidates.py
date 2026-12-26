@@ -9,10 +9,10 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import delete, select
 
-from .. import config, files
 from ..agents import debrief, interview_kit, outreach, scheduler
-from ..database import candidate_out, session_scope
-from ..models import Candidate
+from ..core import config, files
+from ..core.database import candidate_out, session_scope
+from ..core.models import Candidate
 from ..services import candidates, export, openings
 from .access import current_user, require_hr
 from .common import safe_name

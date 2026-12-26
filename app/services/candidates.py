@@ -3,10 +3,10 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 
-from .. import pipeline
 from ..agents import debrief, interview_kit, memory, outreach, scheduler
-from ..database import add_event, candidate_out, now
-from ..models import STAGES, CalendarEvent, Candidate, CandidateEvent, Comment, Email, Interview, Opening, User
+from ..core.database import add_event, candidate_out, now
+from ..core.models import STAGES, CalendarEvent, Candidate, CandidateEvent, Comment, Email, Interview, Opening, User
+from . import pipeline
 from .accounts import is_hr
 from .errors import NotAllowed, NotFound, Refused
 

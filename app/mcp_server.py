@@ -19,9 +19,9 @@ from pydantic import Field
 from sqlalchemy import Text, cast, func, or_, select, text
 from starlette.responses import JSONResponse
 
-from . import config
-from .database import session_scope
-from .models import STAGES, Candidate, InterviewKit, Opening
+from .core import config
+from .core.database import session_scope
+from .core.models import STAGES, Candidate, InterviewKit, Opening
 
 MIN_TOKEN = 32  # characters
 MAX_RESULTS = 50

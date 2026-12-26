@@ -58,8 +58,8 @@ def test_comments(hr, signed_in, candidate):
 # ---------------- inbox ----------------
 def suggest_offer(cid):
     from app.agents import proposals
-    from app.database import session_scope
-    from app.models import Candidate
+    from app.core.database import session_scope
+    from app.core.models import Candidate
     with session_scope() as s:
         return proposals.propose(s, agent="Test agent", action_type="change_stage", candidate=s.get(Candidate, cid), payload={"stage": "Offer"}).id
 

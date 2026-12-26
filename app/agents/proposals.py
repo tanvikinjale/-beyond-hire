@@ -6,8 +6,8 @@ from typing import List, Literal, Optional
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
-from ..database import now
-from ..models import STAGES, AgentAction
+from ..core.database import now
+from ..core.models import STAGES, AgentAction
 
 INVITE, CONFIRMATION, REJECTION = EMAIL_KINDS = ("shortlist_invite", "interview_confirmation", "rejection")
 
