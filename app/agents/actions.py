@@ -1,27 +1,20 @@
-"""Proposals from agents, and what happens when HR decides on them.
+"""What happens when HR decides on a suggestion. Nothing is carried out until approve() is called from the inbox.
 
-An agent calls propose(). Nothing else happens until HR calls approve() or reject() from the inbox.
-
-To add a kind of action: write its payload model, write a function that carries it out, and add both to ACTIONS.
+To add a kind of action: add what it contains to PAYLOADS in proposals.py, and the function that carries it out to ACTIONS here.
 """
 import logging
 import re
 from datetime import datetime, timedelta, timezone
-from typing import List, Literal, Optional
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
 from .. import pipeline
 from ..database import add_event, now, run_after_commit
-from ..models import STAGES, AgentAction, CalendarEvent, Candidate, Email, FairnessCheck, Interview, User
+from ..models import AgentAction, CalendarEvent, Candidate, Email, FairnessCheck, Interview, User
 from . import outreach, scheduler
+from .proposals import CONFIRMATION, ActionError, check
 
 log = logging.getLogger(__name__)
-
-
-class ActionError(Exception):
-    """Something HR should be told about. The message is shown as it is."""
 
 
 class AlreadyDecided(ActionError):
@@ -32,21 +25,7 @@ class ChooseAgain(ActionError):
     """HR can solve this by choosing something else, so the suggestion stays in the inbox."""
 
 
-# ---------------- the kinds of action ----------------
-class Payload(BaseModel):
-    model_config = ConfigDict(extra="forbid")  # refuse fields we don't know, so a typo can't pass silently
-
-    def describe_change(self, field, old):
-        """How the inbox words an edit HR made before approving."""
-        return f'{field} was "{old}"' if old else f"{field} was empty"
-
-
-class ChangeStage(Payload):
-    stage: Literal[tuple(STAGES)]
-    note: str = Field("", max_length=2000)
-    from_stage: Optional[Literal[tuple(STAGES)]] = None  # only makes sense while they're still in this stage
-
-
+# ---------------- carrying them out ----------------
 def change_stage(s, action, payload, approver):
     c = s.get(Candidate, action.candidate_id, with_for_update=True)
     if c.stage == payload.stage:
@@ -57,35 +36,11 @@ def change_stage(s, action, payload, approver):
     pipeline.move(s, c, payload.stage, action.agent, note)
 
 
-class ReviewFairness(Payload):
-    note: str = Field("", max_length=2000)
-
-
 def review_fairness(s, action, payload, approver):
     """HR looked at a gap the fairness agent found. Records that, and nothing else."""
     s.get(FairnessCheck, action.candidate_id).reviewed_by = approver
     add_event(s, action.candidate_id, "agent", None, None, action.agent,
               " · ".join(filter(None, [f"{approver} reviewed the fairness gap", payload.note.strip()])))
-
-
-class Person(Payload):
-    id: int
-    name: str
-
-
-class ScheduleInterview(Payload):
-    slots: List[AwareDatetime] = Field(max_length=10)  # the suggested times
-    start: AwareDatetime  # the one HR picked
-    minutes: int = Field(ge=15, le=240)
-    interviewers: List[Person] = Field(min_length=1, max_length=10)
-    note: str = Field("", max_length=2000)
-
-    def describe_change(self, field, old):
-        if field == "start":
-            return None if self.start in self.slots else "HR entered a different time"
-        if field == "note":
-            return None  # HR's own words, they are on the timeline
-        return super().describe_change(field, old)
 
 
 def schedule_interview(s, action, payload, approver):
@@ -115,20 +70,7 @@ def schedule_interview(s, action, payload, approver):
     booked = f"Interview booked for {scheduler.when(payload.start, payload.minutes)} with {', '.join(p.name for p in people)}"
     add_event(s, c.id, "agent", None, None, action.agent,
               " · ".join(filter(None, [booked, payload.note.strip(), f"Approved by {approver}"])))
-    run_after_commit(s, lambda: outreach.draft_in_background(action.candidate_id, outreach.CONFIRMATION))
-
-
-class SendEmail(Payload):
-    kind: Literal[outreach.KINDS]
-    interview_id: Optional[int] = None
-    to: str = Field(max_length=320)  # empty when the resume had no address: HR adds it
-    subject: str = Field(min_length=1, max_length=200, pattern=r"^[^\r\n]+$")  # a line break could add hidden recipients
-    body: str = Field(min_length=1, max_length=5000)
-
-    def describe_change(self, field, old):
-        if field in ("subject", "body"):
-            return "the message changed" if field == "body" else "the subject changed"
-        return super().describe_change(field, old)
+    run_after_commit(s, lambda: outreach.draft_in_background(action.candidate_id, CONFIRMATION))
 
 
 EMAIL_ADDRESS = re.compile(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+")
@@ -148,34 +90,10 @@ def send_email(s, action, payload, approver):
               f"Email to {to}: \"{payload.subject}\" · Approved by {approver} · Test mode, not really sent")
 
 
-# action type -> (what its payload must look like, the function that carries it out)
-ACTIONS = {
-    "change_stage": (ChangeStage, change_stage),
-    "review_fairness": (ReviewFairness, review_fairness),
-    "schedule_interview": (ScheduleInterview, schedule_interview),
-    "send_email": (SendEmail, send_email),
-}
+ACTIONS = {"change_stage": change_stage, "review_fairness": review_fairness, "schedule_interview": schedule_interview, "send_email": send_email}
 
 
-def _check(action_type, payload):
-    try:
-        return ACTIONS[action_type][0].model_validate(payload)
-    except ValidationError as e:
-        problem = e.errors()[0]
-        field = ".".join(str(part) for part in problem["loc"])
-        raise ActionError(f"{field}: {problem['msg']}" if field else problem["msg"])
-
-
-# ---------------- propose and decide ----------------
-def propose(s, *, agent, action_type, candidate, payload, reason=""):
-    """Put a suggestion in HR's inbox. This is the only thing an agent may do by itself."""
-    action = AgentAction(opening_id=candidate.opening_id, candidate_id=candidate.id, agent=agent, action_type=action_type,
-                         payload=_check(action_type, payload).model_dump(mode="json"), reason=reason, status="pending", created_at=now())
-    s.add(action)
-    s.flush()
-    return action
-
-
+# ---------------- decide ----------------
 def _get_pending(s, action_id):
     # the lock makes a second click wait for the first, so an action can't run twice
     action = s.scalar(select(AgentAction).where(AgentAction.id == action_id).with_for_update())
@@ -191,7 +109,7 @@ def approve(s, action_id, approver, edited=None):
     action = _get_pending(s, action_id)
     if not action:
         return None
-    payload = _check(action.action_type, action.payload if edited is None else edited)
+    payload = check(action.action_type, action.payload if edited is None else edited)
     new = payload.model_dump(mode="json")  # mode="json": dates become text, as they are stored
     changed = [payload.describe_change(k, v) for k, v in action.payload.items() if new[k] != v]
     if any(changed):
@@ -200,7 +118,7 @@ def approve(s, action_id, approver, edited=None):
     action.decided_by, action.decided_at = approver, now()
     try:
         with s.begin_nested():  # if it fails halfway, undo its changes but still save that it failed
-            ACTIONS[action.action_type][1](s, action, payload, approver)
+            ACTIONS[action.action_type](s, action, payload, approver)
         action.status = "done"
     except ChooseAgain:
         raise  # undoes everything, including the decision

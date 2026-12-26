@@ -15,7 +15,7 @@ from pathlib import Path
 from sqlalchemy import delete, select, update
 
 from . import config, files, repeats, scoring
-from .agents import actions, fairness
+from .agents import fairness, proposals
 from .database import add_event, now, session_scope
 from .extract import MIN_TEXT, clean, dedupe, extract_bytes, fetch_drive, fingerprint, load_sheet
 from .models import Candidate, Opening, RankingJob, Run, strip_nul
@@ -460,7 +460,7 @@ def _suggest_shortlisting(s, row, check):
         reason += f": {row.summary}"
     if check and check["flagged"]:
         reason += " Look at the fairness check first: it found a gap."
-    actions.propose(s, agent="Resume Ranker", action_type="change_stage", candidate=row, reason=reason,
+    proposals.propose(s, agent="Resume Ranker", action_type="change_stage", candidate=row, reason=reason,
                     payload={"stage": "Shortlisted", "from_stage": "New"})
 
 

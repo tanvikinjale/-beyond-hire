@@ -13,12 +13,12 @@ from sqlalchemy import select
 
 from ..database import session_scope
 from ..models import AgentAction, CalendarEvent, Candidate, Email, Interview, Opening, User
-from . import base, scheduler
+from . import base, proposals, scheduler
+from .proposals import CONFIRMATION, INVITE, REJECTION
 
 log = logging.getLogger(__name__)
 
 AGENT = "Outreach agent"
-INVITE, CONFIRMATION, REJECTION = KINDS = ("shortlist_invite", "interview_confirmation", "rejection")
 STAGE_OF = {INVITE: "Shortlisted", REJECTION: "Rejected"}  # the email only makes sense while they're in this stage
 
 
@@ -193,8 +193,6 @@ def _background(candidate_id, kind):
 
 
 def _draft(candidate_id, kind, automatic):
-    from . import actions  # imported here because actions.py needs this file too
-
     with session_scope() as s:
         c = s.get(Candidate, candidate_id)
         if not c:
@@ -216,6 +214,6 @@ def _draft(candidate_id, kind, automatic):
             parts.append(_details(s, interview))
             reason += ". Add the place or video link before you approve it"
         parts.append("Best regards,\nThe hiring team at Beyond")
-        return actions.propose(s, agent=AGENT, action_type="send_email", candidate=c, reason=reason, payload={
+        return proposals.propose(s, agent=AGENT, action_type="send_email", candidate=c, reason=reason, payload={
             "kind": kind, "interview_id": interview.id if interview else None, "to": _one_line(c.email)[:320],
             "subject": _one_line(subject)[:200], "body": "\n\n".join(parts)}).to_dict()

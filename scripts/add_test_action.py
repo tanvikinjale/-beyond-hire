@@ -9,7 +9,7 @@ import argparse
 
 from sqlalchemy import select
 
-from app.agents import actions
+from app.agents import proposals
 from app.database import check_ready, session_scope
 from app.models import Candidate
 
@@ -26,7 +26,7 @@ def main():
         c = s.scalar(find.where(Candidate.id == wanted) if wanted else find)
         if not c:
             raise SystemExit("No candidate found with a next stage to move to")
-        a = actions.propose(s, agent="Test agent", action_type="change_stage", candidate=c,
+        a = proposals.propose(s, agent="Test agent", action_type="change_stage", candidate=c,
                             payload={"stage": NEXT[c.stage]}, reason="This is a test suggestion.")
         print(f"Suggestion {a.id} added: move {c.name} from {c.stage} to {NEXT[c.stage]}")
 

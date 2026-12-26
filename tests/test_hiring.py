@@ -57,11 +57,11 @@ def test_comments(hr, signed_in, candidate):
 
 # ---------------- inbox ----------------
 def suggest_offer(cid):
-    from app.agents import actions
+    from app.agents import proposals
     from app.database import session_scope
     from app.models import Candidate
     with session_scope() as s:
-        return actions.propose(s, agent="Test agent", action_type="change_stage", candidate=s.get(Candidate, cid), payload={"stage": "Offer"}).id
+        return proposals.propose(s, agent="Test agent", action_type="change_stage", candidate=s.get(Candidate, cid), payload={"stage": "Offer"}).id
 
 
 def test_a_suggestion_does_nothing_until_hr_approves(hr, candidate):
