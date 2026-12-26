@@ -92,7 +92,7 @@ def write(job, comments):
     """Returns (debrief, engine), where engine is the Gemini model or "template"."""
     shown = [{"comment": n, "by": c["person"], "stage": c["stage"], "text": c["text"]} for n, c in enumerate(comments, 1)]
     prompt = f"<job>\n{base.as_data(job)}\n</job>\n\n<comments>\n{base.as_data(shown)}\n</comments>"
-    result = base.ask(SYSTEM_PROMPT, prompt, Answer, is_good=lambda a: _check(a, comments) is not None, temperature=0.2)
+    result = base.ask(AGENT, SYSTEM_PROMPT, prompt, Answer, is_good=lambda a: _check(a, comments) is not None, temperature=0.2)
     if result:
         answer, model = result
         return _check(answer, comments), model

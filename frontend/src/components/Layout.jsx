@@ -18,6 +18,8 @@ export default function Layout() {
   if (isPending) return <FullPageMessage>Loading…</FullPageMessage>;
   if (error) return <FullPageMessage title="Can't reach the server">Check that the backend is running, then reload this page.</FullPageMessage>;
   if (!user) return <Navigate to={loginUrl()} replace />;
+  // The server refuses everything else until a temporary password is changed, so don't load the page yet
+  if (user.must_change) return <PasswordDialog forced onClose={() => {}} />;
 
   function toggleSidebar() {
     if (window.innerWidth <= 900) return setMobileOpen(!mobileOpen);
@@ -32,9 +34,7 @@ export default function Layout() {
         <Sidebar collapsed={collapsed} open={mobileOpen} onNavigate={() => setMobileOpen(false)} />
         <main className="min-w-0 flex-1 pb-[60px]"><Outlet /></main>
       </div>
-      {(user.must_change || changingPassword) ? (
-        <PasswordDialog forced={Boolean(user.must_change)} onClose={() => setChangingPassword(false)} />
-      ) : null}
+      {changingPassword && <PasswordDialog onClose={() => setChangingPassword(false)} />}
     </>
   );
 }

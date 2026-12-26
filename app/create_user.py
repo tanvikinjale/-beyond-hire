@@ -8,8 +8,10 @@ def main():
     print("Create a Beyond Hire user")
     name = input("Name: ").strip()
     email = input("Email: ").strip()
-    role = (input("Role [HR/Interviewer] (HR): ").strip() or "HR").title()
-    role = "HR" if role.upper() == "HR" else "Interviewer"
+    answer = input("Role [HR Admin/HR/Interviewer] (HR Admin): ").strip() or auth.ADMIN
+    role = {r.lower(): r for r in auth.ROLES}.get(answer.lower())
+    if not role:
+        raise SystemExit("Role must be HR Admin, HR or Interviewer")
     pw = getpass.getpass("Password (min 8 chars): ")
     u = auth.create_user(name, email, role, pw, must_change=False)
     print(f"Created {u['role']} user {u['email']}")

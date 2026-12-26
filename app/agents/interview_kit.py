@@ -56,7 +56,7 @@ def write_questions(jd, notes, earlier=()):
     prompt = f"<job_description>\n{jd[:8000]}\n</job_description>\n\n<review_notes>\n{base.as_data(notes)}\n</review_notes>"
     if earlier:
         prompt += f"\n\nWrite different questions from these:\n<earlier_questions>\n{base.as_data(list(earlier))}\n</earlier_questions>"
-    result = base.ask(SYSTEM_PROMPT, prompt, Kit, is_good=_is_good)
+    result = base.ask(AGENT, SYSTEM_PROMPT, prompt, Kit, is_good=_is_good)
     if result:
         kit, model = result
         return [q.model_dump() for q in kit.questions[:MAX_QUESTIONS]], model

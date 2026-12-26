@@ -40,8 +40,18 @@ services:
         sync: false
       - key: ADMIN_NAME
         sync: false
+      - key: BREVO_API_KEY      # optional: emails "forgot password" links (see README.md)
+        sync: false
+      - key: MAIL_FROM          # the sender address you verified in Brevo
+        sync: false
       - key: MCP_TOKEN          # optional: switches on /mcp for AI assistants (see README.md)
         sync: false
+      - key: LANGSMITH_API_KEY  # optional: records AI steps on LangSmith, without resume text (see README.md)
+        sync: false
+      - key: LANGSMITH_AGENT_ID
+        value: hiringagent
+      - key: LANGSMITH_AGENT_ENVIRONMENT
+        value: production
       # --- AI model settings ---
       - key: GEMINI_MODEL
         value: gemini-3.6-flash

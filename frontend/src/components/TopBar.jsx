@@ -54,7 +54,7 @@ function SearchBox() {
 }
 
 function UserMenu({ onChangePassword }) {
-  const { user, isHR, signOut } = useAuth();
+  const { user, isAdmin, signOut } = useAuth();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const wrap = useRef(null);
@@ -91,7 +91,7 @@ function UserMenu({ onChangePassword }) {
             <div className="truncate text-xs text-ink-3">{user.email}</div>
             <Pill kind="blue" className="mt-2">{user.role}</Pill>
           </div>
-          {isHR && <Link to="/team" onClick={() => setOpen(false)} className={item}>👥 Team & access</Link>}
+          {isAdmin && <Link to="/team" onClick={() => setOpen(false)} className={item}>👥 Team & access</Link>}
           <button type="button" onClick={() => { setOpen(false); onChangePassword(); }} className={item}>🔑 Change password</button>
           <button type="button" onClick={() => signOut().catch((e) => toast(e.message, true))} className={item}>↩ Sign out</button>
         </div>

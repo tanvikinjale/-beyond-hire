@@ -105,7 +105,10 @@ def _work(job, inputs, restarted):
         # LangGraph saves results with the same threads that run the steps. So there's one for every review, waiting or
         # not, plus a few spare: otherwise a finished review would only be saved once no more reviews were waiting.
         threads = max(inputs["shortlist"], inputs["top_k"]) + 4
-        settings = {"configurable": {"thread_id": job.id}, "max_concurrency": threads, "recursion_limit": graph.MAX_ROUNDS}
+        settings = {"configurable": {"thread_id": job.id}, "max_concurrency": threads, "recursion_limit": graph.MAX_ROUNDS,
+                    # how it appears in LangSmith
+                    "run_name": "Resume ranking",
+                    "metadata": {"opening_id": job.opening_id, "speed": job.speed, "continued": restarted}}
         begun = saver.get_tuple(settings) is not None
         # No inputs means: continue from what was saved. "sync": don't begin a step until the previous one is saved.
         graph.build(saver).invoke(None if begun else inputs, settings, context=job, durability="sync")

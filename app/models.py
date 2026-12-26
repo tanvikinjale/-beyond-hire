@@ -310,3 +310,12 @@ class UserSession(Base):
     user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     created_at: Mapped[Optional[str]]
     expires_at: Mapped[Optional[str]]
+
+
+class PasswordReset(Base):
+    """A "forgot password" link that hasn't been used yet. As with sessions, only a hash of its secret is stored."""
+    __tablename__ = "password_resets"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    expires_at: Mapped[str]

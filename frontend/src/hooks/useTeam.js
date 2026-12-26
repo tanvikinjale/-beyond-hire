@@ -4,7 +4,7 @@ import { api } from "../lib/api.js";
 
 const key = ["users"];
 
-/** Everyone with an account, including deactivated ones. HR only. */
+/** Everyone with an account, including deactivated ones. HR Admins only. */
 export const useTeam = () => useQuery({ queryKey: key, queryFn: () => api("/api/users") });
 
 function useTeamMutation(mutationFn) {

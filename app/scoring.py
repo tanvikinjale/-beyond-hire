@@ -17,7 +17,7 @@ from typing import List
 
 from pydantic import BaseModel, Field
 
-from . import config, database
+from . import config, database, tracing
 
 
 # =================== shared ===================
@@ -125,11 +125,14 @@ def gemini_embed(texts, task_type, log, before_call=None):
             if before_call:
                 before_call()
             try:
-                res = _gclient().models.embed_content(
-                    model=config.EMBED_MODEL,
-                    contents=[t for _, t in chunk],
-                    config=types.EmbedContentConfig(task_type=task_type),
-                )
+                texts_now = [t for _, t in chunk]
+                with tracing.gemini_call("Gemini embeddings", config.EMBED_MODEL, "embedding", count=len(chunk), texts=texts_now) as done:
+                    res = _gclient().models.embed_content(
+                        model=config.EMBED_MODEL,
+                        contents=texts_now,
+                        config=types.EmbedContentConfig(task_type=task_type),
+                    )
+                    done(res)
                 break
             except Exception as e:
                 if _is_quota(e) and attempt < 3:
@@ -143,6 +146,16 @@ def gemini_embed(texts, task_type, log, before_call=None):
     return out
 
 
+def _generate(model, prompt, **settings):
+    """Every text request to Gemini goes through here, so that it's recorded in LangSmith."""
+    from google.genai import types
+
+    with tracing.gemini_call("Gemini", model, system=settings.get("system_instruction"), prompt=prompt) as done:
+        resp = _gclient().models.generate_content(model=model, contents=prompt, config=types.GenerateContentConfig(**settings))
+        done(resp)
+    return resp
+
+
 _THINKING_OK = {}  # model -> whether thinking_level is accepted
 
 
@@ -154,7 +167,7 @@ def gemini_structured(model, system, prompt, schema, thinking=None, temperature=
     def call():
         if before_call:
             before_call()
-        return _gclient().models.generate_content(model=model, contents=prompt, config=types.GenerateContentConfig(**kw))
+        return _generate(model, prompt, **kw)
 
     kw = dict(system_instruction=system, temperature=temperature, response_mime_type="application/json",
               response_schema=schema, http_options=types.HttpOptions(timeout=int(timeout_s * 1000)))
@@ -267,11 +280,8 @@ def generate_jd(d: dict) -> tuple:
         # Any model that is busy (503), rate-limited (429) or slow moves on to the next one.
         for m in config.GEMINI_FALLBACK_MODELS + [config.GEMINI_MODEL]:
             try:
-                resp = _gclient().models.generate_content(
-                    model=m, contents=prompt,
-                    config=types.GenerateContentConfig(system_instruction=JD_SYSTEM, temperature=0.6,
-                                                       http_options=types.HttpOptions(timeout=12000)),
-                )
+                resp = _generate(m, prompt, system_instruction=JD_SYSTEM, temperature=0.6,
+                                 http_options=types.HttpOptions(timeout=12000))
                 text = (resp.text or "").replace("**", "").strip()
                 if text:
                     return text, m

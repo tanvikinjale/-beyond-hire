@@ -34,7 +34,7 @@ const heading = "flex items-center justify-between px-3 pb-2.5 pt-2 text-[11px] 
 
 /** collapsed hides it on wide screens; open shows it on small ones, where it floats above the page. */
 export default function Sidebar({ collapsed, open, onNavigate }) {
-  const { user, isHR } = useAuth();
+  const { user, isAdmin, isHR } = useAuth();
   const { data: openings } = useOpenings();
   const { data: inbox } = useInbox();
   const active = openings?.filter((o) => o.status !== "Closed") ?? [];
@@ -50,7 +50,7 @@ export default function Sidebar({ collapsed, open, onNavigate }) {
           {isHR && (
             <Item to="/inbox" icon="✉" count={inbox?.pending.length ? <Badge>{inbox.pending.length}</Badge> : ""} onClick={onNavigate}>Inbox</Item>
           )}
-          {isHR && <Item to="/team" icon="👥" onClick={onNavigate}>Team & access</Item>}
+          {isAdmin && <Item to="/team" icon="👥" onClick={onNavigate}>Team & access</Item>}
         </nav>
         <div className={heading}>Active roles {openings && <span className="font-semibold text-ink-3">· {active.length}</span>}</div>
         <nav aria-label="Active roles">

@@ -19,6 +19,8 @@ from itertools import combinations
 from pathlib import Path
 from types import SimpleNamespace
 
+import langsmith
+
 from app import config, database, ranker, scoring
 from app.agents import fairness
 
@@ -101,6 +103,7 @@ class Scorer:
     def __init__(self, model):
         self.model = model  # None: the local fallback
         self.client = scoring._client = RememberingClient()
+        langsmith.configure(enabled=False)  # remembered answers would look like real AI calls in LangSmith
         database.cache_get, database.cache_set = lambda key: None, lambda key, value: None  # this run has its own memory
         if not model:
             config.GEMINI_API_KEY = ""
