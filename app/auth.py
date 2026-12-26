@@ -10,13 +10,11 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException, Request
 from sqlalchemy import delete, func, select
 
-from . import config, mailer
 from .database import now, session_scope
-from .models import PasswordReset, User, UserSession
+from .models import User, UserSession
 
 COOKIE = "bh_session"
 SESSION_DAYS = 14
-RESET_MINUTES = 60
 ADMIN = "HR Admin"  # everything HR can do, plus managing accounts
 ROLES = (ADMIN, "HR", "Interviewer")
 PBKDF2_ITER = 260_000
@@ -45,7 +43,7 @@ def check_password_rules(pw: str):
 
 # ---------------- users ----------------
 def public_user(u):
-    return {k: u[k] for k in ("id", "name", "email", "role", "active", "must_change", "created_at", "last_login")} if u else None
+    return {k: u[k] for k in ("id", "name", "email", "role", "active", "must_change", "created_at", "last_login", "reset_requested_at")} if u else None
 
 
 def get_user_by_email(email):
@@ -94,7 +92,8 @@ def new_session(user_id):
     with session_scope() as s:
         s.add(UserSession(token_hash=_th(token), user_id=user_id, created_at=now(),
                           expires_at=exp.isoformat(timespec="seconds")))
-        s.get(User, user_id).last_login = now()
+        u = s.get(User, user_id)
+        u.last_login, u.reset_requested_at = now(), None  # they got in, so they no longer need a reset
     return token
 
 
@@ -105,8 +104,6 @@ def end_session(token):
 
 
 def end_user_sessions(s, user_id, except_token=None):
-    """Sign this person out everywhere, and cancel any password reset links they were sent."""
-    s.execute(delete(PasswordReset).where(PasswordReset.user_id == user_id))
     stmt = delete(UserSession).where(UserSession.user_id == user_id)
     if except_token:
         stmt = stmt.where(UserSession.token_hash != _th(except_token))
@@ -114,48 +111,20 @@ def end_user_sessions(s, user_id, except_token=None):
 
 
 # ---------------- forgotten passwords ----------------
-def can_send_resets():
-    """With no email service, a local copy of the app prints the link in its terminal. A deployed one never does."""
-    return mailer.enabled() or not config.COOKIE_SECURE
-
-
-def send_reset(email):
-    """Email a one-time link, if this is someone's account. Runs after the answer is sent, so its speed reveals nothing."""
-    u = get_user_by_email(email)
-    if not u or not u["active"]:
-        return
-    token = secrets.token_urlsafe(32)
-    exp = datetime.now(timezone.utc) + timedelta(minutes=RESET_MINUTES)
+def request_reset(email):
+    """Show the HR Admins on the Team page that this person needs a new password. Nothing about the account changes."""
     with session_scope() as s:
-        s.execute(delete(PasswordReset).where(PasswordReset.expires_at < now()))
-        s.add(PasswordReset(token_hash=_th(token), user_id=u["id"], expires_at=exp.isoformat(timespec="seconds")))
-    # After the #, so the browser never sends the secret to a server where it could end up in a log
-    link = f"{config.APP_URL}/reset-password#{token}"
-    if not mailer.enabled():
-        print(f"[auth] No email service is set up. Password reset link: {link}", flush=True)
-        return
-    try:
-        mailer.send(u["email"], "Reset your Beyond Hire password",
-                    f"Hello {u['name']},\n\nOpen this link to choose a new password:\n{link}\n\n"
-                    f"It works once, for {RESET_MINUTES} minutes. If you didn't ask for it, ignore this email: "
-                    "your password stays the same.\n\nBeyond Hire")
-    except OSError as e:
-        print(f"[auth] Could not send a password reset email: {e}", flush=True)
+        u = s.scalar(select(User).where(func.lower(User.email) == email.strip().lower()))
+        if u and u.active:
+            u.reset_requested_at = now()
 
 
-def reset_password(token, password):
+def set_password(user_id, password):
     check_password_rules(password)
     with session_scope() as s:
-        # Deleting the link while reading it means it can't be used twice, even by two requests at once
-        user_id = s.scalar(delete(PasswordReset).where(PasswordReset.token_hash == _th(token), PasswordReset.expires_at > now())
-                           .returning(PasswordReset.user_id))
-        u = s.get(User, user_id) if user_id else None
-        if not u or not u.active:
-            raise HTTPException(400, "This link has expired or was already used. Ask for a new one.")
-        u.password_hash, u.must_change = hash_password(password), 0
-        end_user_sessions(s, u.id)
-        email = u.email
-    throttle_clear("acct|" + email)
+        u = s.get(User, user_id)
+        u.password_hash, u.must_change, u.reset_requested_at = hash_password(password), 0, None
+        end_user_sessions(s, user_id)
 
 
 def user_from_request(request: Request):
@@ -195,7 +164,7 @@ def require_admin(request: Request):
     return u
 
 
-# ---------------- throttling of sign-ins and reset emails ----------------
+# ---------------- throttling of sign-ins and reset requests ----------------
 _fails = {}
 _fail_lock = threading.Lock()
 MAX_FAILS, WINDOW = 8, 15 * 60

@@ -41,14 +41,14 @@ auth.bootstrap_admin()
 
 
 # These work without signing in
-PUBLIC_PATHS = {"/api/auth/login", "/api/auth/forgot", "/api/auth/reset"}
+PUBLIC_PATHS = {"/api/auth/login", "/api/auth/forgot"}
 # All that someone with a temporary password can use until they choose their own
 TEMP_PASSWORD_PATHS = PUBLIC_PATHS | {"/api/me", "/api/me/password", "/api/auth/logout"}
 
 
 @app.middleware("http")
 async def auth_gate(request: Request, call_next):
-    """Every /api/ call needs a signed-in user, except signing in or resetting a password. The pages hold no data, so anyone can load them."""
+    """Every /api/ call needs a signed-in user, except signing in or asking for a new password. The pages hold no data, so anyone can load them."""
     path = request.url.path
     is_api = path.startswith("/api/")
     if is_api:
@@ -109,27 +109,14 @@ class ForgotIn(BaseModel):
 
 @app.post("/api/auth/forgot")
 def forgot_password(body: ForgotIn, request: Request, background: BackgroundTasks):
-    """The answer is the same whether or not the account exists, so nobody can find out who has one."""
-    if not auth.can_send_resets():
-        raise HTTPException(503, "Password reset emails aren't set up yet. Ask your HR Admin to reset your password.")
+    """Ask the HR Admins for a new password. The answer is the same whether or not the account exists, so nobody can find out who has one."""
     ip = request.client.host if request.client else "?"
     keys = ["reset|" + body.email.strip().lower(), "resetip|" + ip]
     for k in keys:
         auth.throttle_check(k)
     for k in keys:
-        auth.throttle_fail(k)  # counts every request, so nobody's mailbox can be flooded
-    background.add_task(auth.send_reset, body.email)
-    return {"ok": True}
-
-
-class ResetIn(BaseModel):
-    token: str
-    password: str
-
-
-@app.post("/api/auth/reset")
-def reset_password(body: ResetIn):
-    auth.reset_password(body.token, body.password)
+        auth.throttle_fail(k)  # counts every request, so nobody can flood the server with them
+    background.add_task(auth.request_reset, body.email)
     return {"ok": True}
 
 
@@ -211,6 +198,8 @@ def update_user(uid: int, body: UserPatch, u=Depends(require_admin)):
         if body.password:
             auth.check_password_rules(body.password)
             target.password_hash, target.must_change = auth.hash_password(body.password), 1
+            target.reset_requested_at = None
+            auth.throttle_clear("acct|" + target.email)  # failed sign-ins must not block the new password
             auth.end_user_sessions(s, uid)
         s.flush()
         return auth.public_user(target.to_dict())
