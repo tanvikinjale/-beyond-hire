@@ -44,12 +44,15 @@ class Payload(BaseModel):
 class ChangeStage(Payload):
     stage: Literal[tuple(STAGES)]
     note: str = Field("", max_length=2000)
+    from_stage: Optional[Literal[tuple(STAGES)]] = None  # only makes sense while they're still in this stage
 
 
 def change_stage(s, action, payload, approver):
     c = s.get(Candidate, action.candidate_id, with_for_update=True)
     if c.stage == payload.stage:
         raise ActionError(f"{c.name} is already in {payload.stage}")
+    if payload.from_stage and c.stage != payload.from_stage:
+        raise ActionError(f"{c.name} was moved to {c.stage} in the meantime, so they stay there")
     note = " · ".join(filter(None, [payload.note.strip(), f"Approved by {approver}"]))
     pipeline.move(s, c, payload.stage, action.agent, note)
 

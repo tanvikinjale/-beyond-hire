@@ -13,8 +13,61 @@ def test_ranking(rank, candidates, resume):
         academics = 50  # none of them gave a CGPA in a sheet
         assert c["final_score"] == pytest.approx(0.60 * c["llm_score"] + 0.25 * c["semantic_score"] + 0.15 * academics, abs=0.01)
         good = c["rank"] <= 2 and c["final_score"] >= 50
-        assert c["stage"] == ("Shortlisted" if good else "New")
+        assert c["stage"] == "New"  # HR decides, see below
         assert bool(c["fairness"]) == good
+
+
+def suggestions(hr):
+    return [a for a in hr.get("/api/inbox").json()["pending"] if a["agent"] == "Resume Ranker"]
+
+
+def test_top_picks_wait_for_hr(hr, rank, candidates, resume):
+    from conftest import wait_for_agents
+    rank({f"{name}.txt": resume(name) for name in ("strong_01", "strong_02", "no_04")}, top_k=2)
+    first, second = suggestions(hr)
+    best = candidates()[0]
+    assert first["candidate_id"] == best["id"] and "Ranked #1" in first["reason"]
+    assert [a["action_type"] for a in hr.get("/api/inbox").json()["pending"]] == ["change_stage"] * 2  # no emails yet
+    assert hr.get(f"/api/candidates/{best['id']}").json()["interview_kit"] is None
+
+    assert hr.post(f"/api/inbox/{first['id']}/approve", json={}).json()["status"] == "done"
+    hr.post(f"/api/inbox/{second['id']}/reject", json={})
+    wait_for_agents()
+    page = hr.get(f"/api/candidates/{best['id']}").json()
+    assert page["stage"] == "Shortlisted" and page["interview_kit"] and page["outreach"]["waiting"]
+    move, = [e for e in page["events"] if e["kind"] == "stage"]
+    assert move["actor"] == "Resume Ranker" and "Approved by Test HR" in move["note"]
+    assert candidates()[1]["stage"] == "New"
+
+
+def test_an_old_suggestion_does_not_pull_someone_back(hr, rank, candidates, resume):
+    rank({"a.txt": resume("strong_01")})
+    waiting, = suggestions(hr)
+    hr.patch(f"/api/candidates/{waiting['candidate_id']}", json={"stage": "Offer"})
+    assert hr.post(f"/api/inbox/{waiting['id']}/approve", json={}).json()["status"] == "failed"
+    assert candidates()[0]["stage"] == "Offer"
+
+
+def test_ranking_again_replaces_the_suggestion(hr, rank, resume):
+    three = {f"{name}.txt": resume(name) for name in ("strong_01", "strong_02", "no_04")}
+    rank(three)
+    old = {a["id"] for a in suggestions(hr)}
+    rank(three)
+    new = {a["id"] for a in suggestions(hr)}
+    assert len(old) == len(new) == 2 and not old & new
+    hr.patch(f"/api/candidates/{suggestions(hr)[0]['candidate_id']}", json={"stage": "Interview"})
+    rank(three)
+    assert len(suggestions(hr)) == 1  # the one who has moved on isn't suggested
+
+
+def test_a_fairness_gap_is_mentioned(monkeypatch, hr, rank, resume):
+    from app.agents import fairness
+
+    def check(job, p, c):
+        return {"fairness": [{"i": c["i"], "checked": True, "score": 90, "blind_score": 60, "engine": "local", "flagged": True}]}
+    monkeypatch.setattr(fairness, "check", check)
+    rank({"a.txt": resume("strong_01")})
+    assert "fairness" in suggestions(hr)[0]["reason"]
 
 
 def test_only_the_closest_get_a_review(rank, candidates, resume):

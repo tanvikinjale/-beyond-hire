@@ -7,7 +7,7 @@ else's address there and so replace that person's scores.
 import logging
 from pathlib import Path
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 
 from . import files
 from .database import add_event, now, session_scope
@@ -82,7 +82,7 @@ def update_candidate(s, row, new):
     before = row.final_score
     for field in RESULTS + (RESUME if new.resume_fingerprint else ()):
         setattr(row, field, getattr(new, field))
-    _clear_fairness(s, row)
+    _close_outdated(s, row)
     if new.final_score is not None:
         note = f"Ranked again: #{new.rank} with score {new.final_score}" + (f" (was {before})" if before is not None else "")
     else:
@@ -91,9 +91,9 @@ def update_candidate(s, row, new):
     return True
 
 
-def _clear_fairness(s, row):
-    """The old fairness check was about the old score."""
+def _close_outdated(s, row):
+    """The old fairness check, and what's still in the inbox because of the old score."""
     s.execute(delete(FairnessCheck).where(FairnessCheck.candidate_id == row.id))
-    s.execute(update(AgentAction).where(AgentAction.candidate_id == row.id, AgentAction.action_type == "review_fairness",
-                                        AgentAction.status == "pending")
+    old = or_(AgentAction.action_type == "review_fairness", AgentAction.agent == "Resume Ranker")
+    s.execute(update(AgentAction).where(AgentAction.candidate_id == row.id, AgentAction.status == "pending", old)
               .values(status="failed", note="Ranked again, so this was about an old score", decided_by="Resume Ranker", decided_at=now()))

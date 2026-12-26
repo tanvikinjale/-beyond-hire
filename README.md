@@ -19,7 +19,7 @@ Internal hiring system for Beyond, used by HR and interviewers.
    - **Blind scoring**: name, contact details, gender words and college are hidden before a resume is scored. HR still sees the full resume.
    - **Fairness check**: each top pick is scored a second time by the same model, this time with those details. If the scores differ by more than 10 points (`FAIRNESS_GAP`), HR gets an inbox item. The result is a badge on the candidate, and the opening's dashboard shows how many passed. It never changes a score or a stage. The copy is made with fixed rules, so unusual wording can slip through.
    - **Final score** = 0.60 × AI review + 0.25 × semantic + 0.15 × academics (CGPA × 10 or BE %, 50 if missing). The weights can be changed in the UI.
-   - Results show as ranked cards with score rings and an Excel download. Candidates are saved to the opening. Top-K picks scoring 50 or more are auto-moved to **Shortlisted**.
+   - Results show as ranked cards with score rings and an Excel download. Candidates are saved to the opening. Top-K picks scoring 50 or more are suggested for **Shortlisted** in the inbox. They move when HR approves, and only then get an interview kit and a draft email.
    - **Without `GEMINI_API_KEY`**, a local engine runs instead (TF-IDF similarity plus JD skill matching), so the app works offline.
 
 4. **Candidate** (`/candidates/{id}`): hiring progress, comments, history, scores, and an **interview kit**.
@@ -42,7 +42,7 @@ Internal hiring system for Beyond, used by HR and interviewers.
 
 ## How it works
 
-**The whole app.** Agents only suggest. Emails and interviews wait in the inbox until HR approves them.
+**The whole app.** Agents only suggest. Shortlisting after a ranking, emails and interviews wait in the inbox until HR approves them.
 
 ```mermaid
 flowchart TB
@@ -60,7 +60,7 @@ flowchart TB
     react --> api
     api --> ranking
     api --> agents
-    ranking -->|"large fairness gap"| inbox
+    ranking -->|"who to shortlist, large fairness gap"| inbox
     agents -->|"interview times, emails"| inbox
 
     server <--> db[("Postgres: data, saved progress, history")]
@@ -83,9 +83,10 @@ flowchart TB
     reasons["HR's reasons from earlier decisions"] -.->|"at most 10 points"| review
     review --> score["Final score: 60% AI review, 25% semantic, 15% academics"]
     score -->|"top picks"| fairness["Fairness check: score again with the hidden details"]
-    fairness --> save["Save the ranking, shortlist the top picks scoring 50 or more"]
+    fairness --> save["Save the ranking, suggest shortlisting the top picks scoring 50 or more"]
     fairness -->|"more than 10 points apart"| inbox{{"Approval inbox"}}
-    save --> kit["Interview kit and draft invite for each shortlisted candidate"]
+    save -->|"who to shortlist"| inbox
+    inbox -->|"HR approves"| kit["Interview kit and draft invite"]
     kit -->|"draft invite"| inbox
 ```
 

@@ -86,6 +86,7 @@ function RankingJob({ opening, config, onFinished }) {
     } else {
       setFiles({ sheets: [], resumes: [] });
       queryClient.invalidateQueries({ queryKey: ["openings"] });
+      queryClient.invalidateQueries({ queryKey: ["inbox"] }); // the top picks are there now
       toast("Ranking complete");
       onFinished(job.id);
     }
