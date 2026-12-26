@@ -1,5 +1,6 @@
 """Resume / JD text extraction and candidate-sheet loading."""
 import csv
+import hashlib
 import html
 import io
 import re
@@ -13,6 +14,9 @@ from . import files
 
 
 # ---------------- text extraction ----------------
+MIN_TEXT = 200  # a resume with fewer characters than this is probably a scan
+
+
 def pdf_text(data: bytes) -> str:
     reader = PdfReader(io.BytesIO(data))
     return "\n".join((p.extract_text() or "") for p in reader.pages)
@@ -34,6 +38,15 @@ def extract_bytes(data: bytes, filename: str) -> str:
     if ext == ".docx" or data[:2] == b"PK":
         return docx_text(data)
     return data.decode("utf8", "ignore")
+
+
+def fingerprint(data: bytes, text: str = "") -> str:
+    """A short code that is the same for two copies of a resume, whatever the files are called.
+
+    Made from the words, so a PDF and a Word version can match too. Files without readable text are compared as they are.
+    """
+    words = " ".join(text.lower().split())
+    return hashlib.sha256(words.encode("utf8", "ignore") if len(text) >= MIN_TEXT else data).hexdigest()
 
 
 def extract_file(path: Path) -> str:

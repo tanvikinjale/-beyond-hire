@@ -105,7 +105,8 @@ const IDLE = "bg-glass-2 text-ink-3";
 const ITEM_STATUS = {
   queued: ["Queued", IDLE], reading: ["Reading", BUSY], read: ["Text extracted", READ], error: ["Unreadable", "bg-bad-soft text-bad"],
   embedding: ["Embedding", BUSY], queued_review: ["Waiting for review", IDLE], reviewing: ["AI reviewing", BUSY],
-  reviewed: ["Reviewed", READ], skipped: ["Below shortlist", "bg-warn-soft text-warn"], ranked: ["Ranked", "bg-good-soft text-good"],
+  reviewed: ["Reviewed", READ], skipped: ["Below shortlist", "bg-warn-soft text-warn"],
+  duplicate: ["Duplicate", IDLE], ranked: ["Ranked", "bg-good-soft text-good"],
 };
 
 function Items({ items }) {
